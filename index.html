@@ -300,7 +300,7 @@
   }
 
   function newKey(){
-    return "l" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+    return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("l" + Date.now().toString(36) + Math.random().toString(36).slice(2,10));
   }
 
   function formatarHoraAtual(dateObj = new Date()){
@@ -557,20 +557,23 @@
       be.type = "button";
       be.addEventListener("click", () => startEdit(r.key));
 
-      const bd = mk("button", "small danger", "Excluir");
-      bd.type = "button";
-      bd.style.marginLeft = "6px";
-      bd.addEventListener("click", () => {
-        if(bd.dataset.armed){ removeRec(r.key); return; }
-        bd.dataset.armed = "1";
-        bd.textContent = "Confirmar?";
-        setTimeout(() => {
-          if(bd.isConnected){ delete bd.dataset.armed; bd.textContent = "Excluir"; }
-        }, 3000);
-      });
-
-      ta.appendChild(be);
-      ta.appendChild(bd);
+      if(activeRole === "admin" || r.createdBy === activeUserId){
+        ta.appendChild(be);
+      }
+      if(activeRole === "admin"){
+        const bd = mk("button", "small danger", "Excluir");
+        bd.type = "button";
+        bd.style.marginLeft = "6px";
+        bd.addEventListener("click", () => {
+          if(bd.dataset.armed){ removeRec(r.key); return; }
+          bd.dataset.armed = "1";
+          bd.textContent = "Confirmar?";
+          setTimeout(() => {
+            if(bd.isConnected){ delete bd.dataset.armed; bd.textContent = "Excluir"; }
+          }, 3000);
+        });
+        ta.appendChild(bd);
+      }
       tr.appendChild(ta);
       tb.appendChild(tr);
     });
@@ -650,22 +653,126 @@
     $("f-num").focus();
   }
 
-  async function persist(rec){
-    rec.updatedAt = Date.now();
-    const i = records.findIndex((x) => x.key === rec.key);
-    if(i >= 0) records[i] = rec;
-    else records.push(rec);
+  function dataIso(rec){
+    const d = rec.timestamp ? new Date(rec.timestamp) : new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
 
-    if(!saveLocal()){
-      if(i >= 0) records = loadLocal();
-      else records.pop();
+  function parseNumero(v){
+    if(v === "" || v == null) return null;
+    const n = Number(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  async function assinarFoto(path){
+    if(!path) return "";
+    const {data,error} = await supabaseClient.storage.from("fotos-vistorias").createSignedUrl(path, 604800);
+    if(error) return "";
+    return data.signedUrl;
+  }
+
+  function registroDoBanco(row, fotoUrl){
+    const ts = row.vistoriado_em ? Date.parse(row.vistoriado_em) : Date.parse(row.created_at);
+    const data = row.data_vistoria ? row.data_vistoria.split("-").reverse().join("/") : "";
+    return {
+      key:row.id, num:row.numero, hora:row.hora_vistoria || "",
+      data:data, timestamp:Number.isFinite(ts) ? ts : Date.now(),
+      bairro:row.bairro, logradouro:row.logradouro,
+      altura:row.altura_cm == null ? "" : String(row.altura_cm),
+      comprimento:row.comprimento_m == null ? "" : String(row.comprimento_m),
+      tipo:row.tipo, vert:row.sinalizacao_vertical || "",
+      hor:row.sinalizacao_horizontal || "", obs:row.observacoes || "",
+      foto:fotoUrl || row.foto_drive_url || "", fotoPath:row.foto_path || "",
+      fotoDriveUrl:row.foto_drive_url || "",
+      coords:row.latitude != null && row.longitude != null ? {lat:Number(row.latitude),lon:Number(row.longitude)} : null,
+      mymapsId:row.mymaps_id || "", mymapsPointKey:row.mymaps_point_key || "",
+      createdBy:row.created_by
+    };
+  }
+
+  async function carregarRegistrosCloud(){
+    const {data,error} = await supabaseClient.from("lombadas").select("*").order("numero");
+    if(error) throw error;
+    records = await Promise.all((data || []).map(async row => {
+      const fotoUrl = row.foto_path ? await assinarFoto(row.foto_path) : "";
+      return registroDoBanco(row,fotoUrl);
+    }));
+    saveLocal();
+    render();
+  }
+
+  async function persist(rec){
+    if(!activeUserId){ toast("Sua sessão expirou. Entre novamente."); return false; }
+    const previous = records.find(x => x.key === rec.key);
+    rec.updatedAt = Date.now();
+    rec.createdBy = previous ? previous.createdBy : activeUserId;
+    try{
+      if(rec.foto && String(rec.foto).startsWith("data:image/")){
+        rec.fotoData = rec.foto;
+        const blob = await (await fetch(rec.foto)).blob();
+        const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+        const path = activeUserId + "/" + rec.key + "." + ext;
+        const {error:uploadError} = await supabaseClient.storage.from("fotos-vistorias")
+          .upload(path,blob,{contentType:blob.type || "image/jpeg",upsert:true});
+        if(uploadError) throw uploadError;
+        rec.fotoPath = path;
+      }else{
+        rec.fotoPath = (previous && previous.fotoPath) || rec.fotoPath || "";
+        rec.fotoDriveUrl = (previous && previous.fotoDriveUrl) || rec.fotoDriveUrl || "";
+      }
+
+      const payload = {
+        mymaps_id:rec.mymapsId || null,
+        mymaps_point_key:rec.mymapsPointKey || null,
+        numero:rec.num,
+        data_vistoria:dataIso(rec),
+        hora_vistoria:rec.hora || null,
+        vistoriado_em:new Date(rec.timestamp || Date.now()).toISOString(),
+        bairro:rec.bairro,
+        logradouro:rec.logradouro,
+        altura_cm:parseNumero(rec.altura),
+        comprimento_m:parseNumero(rec.comprimento),
+        tipo:rec.tipo,
+        sinalizacao_vertical:rec.vert || null,
+        sinalizacao_horizontal:rec.hor || null,
+        observacoes:rec.obs || null,
+        latitude:rec.coords ? rec.coords.lat : null,
+        longitude:rec.coords ? rec.coords.lon : null,
+        foto_path:rec.fotoPath || null,
+        foto_drive_url:rec.fotoDriveUrl || null,
+        updated_by:activeUserId
+      };
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rec.key);
+      let saved;
+      if(isUuid){
+        const {data,error} = await supabaseClient.from("lombadas").update(payload).eq("id",rec.key).select("*").single();
+        if(error) throw error;
+        saved = data;
+      }else{
+        const {data,error} = await supabaseClient.from("lombadas").insert({...payload,created_by:activeUserId}).select("*").single();
+        if(error) throw error;
+        saved = data;
+        rec.key = saved.id;
+      }
+      rec.createdBy = saved.created_by;
+      rec.foto = rec.fotoPath ? await assinarFoto(rec.fotoPath) : (rec.fotoDriveUrl || "");
+      const i = records.findIndex(x => x.key === (previous ? previous.key : rec.key));
+      if(i >= 0) records[i] = rec;
+      else records.push(rec);
+      if(!saveLocal()) toast("Registro sincronizado, mas não coube no cache deste dispositivo.",6000);
+      render();
+      return true;
+    }catch(error){
+      console.error("Erro ao sincronizar lombada:",error);
+      toast("Não foi possível salvar no banco. Verifique a conexão e suas permissões.",7000);
       return false;
     }
-    render();
-    return true;
   }
 
   async function removeRec(key){
+    if(activeRole !== "admin"){ toast("Somente o administrador pode excluir registros."); return; }
+    const {error} = await supabaseClient.from("lombadas").delete().eq("id",key);
+    if(error){ toast("Não foi possível excluir este registro no banco.",6000); return; }
     records = records.filter((x) => x.key !== key);
     saveLocal();
     render();
@@ -686,12 +793,17 @@
       });
       const driveRes = await response.json();
       if(!response.ok || !driveRes || !driveRes.url) throw new Error("O Drive não confirmou o recebimento.");
-      rec.foto = driveRes.url;
+      rec.fotoDriveUrl = driveRes.url;
+      const {error:dbError} = await supabaseClient.from("lombadas")
+        .update({foto_drive_url:driveRes.url,updated_by:activeUserId}).eq("id",rec.key);
+      if(dbError) throw dbError;
+      delete rec.fotoData;
       const idx = records.findIndex((x) => x.key === rec.key);
       if(idx >= 0){ records[idx] = rec; saveLocal(); render(); }
-      toast("Lombada salva e foto enviada ao Google Drive.");
+      toast("Foto salva no Supabase e cópia enviada ao Google Drive.");
     }catch(err){
-      toast("Lombada salva, mas não foi possível enviar a foto ao Drive. Ela permanece no dispositivo.", 7000);
+      delete rec.fotoData;
+      toast("Registro salvo no Supabase, mas a cópia no Google Drive falhou.", 7000);
     }
     return rec;
   }
@@ -1007,6 +1119,7 @@
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12";
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let activeUserId = null;
+  let activeRole = null;
   let sessionStartedFor = null;
 
   function showLogin(message){
@@ -1030,6 +1143,7 @@
       return;
     }
     activeUserId = session.user.id;
+    activeRole = profile.role;
     LS = LS_BASE + "_" + activeUserId;
     $("signedUser").textContent = (profile.nome || session.user.email) + (profile.role === "admin" ? " · Administrador" : " · Fiscal");
     try{ $("resp").value = localStorage.getItem(LS_RESP + "_" + activeUserId) || profile.nome || ""; }catch(e){}
@@ -1038,7 +1152,14 @@
     records = loadLocal();
     resetForm();
     render();
-    setStatus("cloud", "Sessão autenticada · " + (records.length ? records.length + " registro(s) neste dispositivo" : "Pronto para o primeiro registro"));
+    setStatus("", "Conectando ao banco de dados…");
+    try{
+      await carregarRegistrosCloud();
+      setStatus("cloud", records.length ? records.length + " registro(s) sincronizados" : "Conectado · nenhum registro cadastrado");
+    }catch(error){
+      setStatus("warn", "Sem conexão com o banco · cache local");
+      toast("Não foi possível carregar os registros online. O cache local está sendo exibido.",7000);
+    }
   }
 
   $("resp").addEventListener("input", () => {
@@ -1081,6 +1202,7 @@
   supabaseClient.auth.onAuthStateChange((event,session) => {
     if(event === "SIGNED_OUT"){
       activeUserId = null;
+      activeRole = null;
       sessionStartedFor = null;
       records = [];
       showLogin();
