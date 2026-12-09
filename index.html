@@ -86,8 +86,8 @@ td.act{white-space:nowrap;text-align:right}
     <section class="card" aria-labelledby="formTitle">
       <h2 id="formTitle">Nova lombada</h2>
 
-      <!-- 1. Capturar foto -> GPS + Endereço + IA -->
-      <button type="button" class="ai-btn" id="camTriggerBtn">📷 1. Tirar Foto (GPS, Endereço & IA)</button>
+      <!-- 1. Capturar foto -> GPS + Endereço + IA + Drive -->
+      <button type="button" class="ai-btn" id="camTriggerBtn">📷 1. Tirar Foto (GPS, Endereço, IA & Drive)</button>
       <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none">
       <div class="hint" id="geoInfo" style="margin-bottom:10px">
         <a id="mymapsLink" href="https://www.google.com/maps/d/u/0/edit?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4&ll=-22.89400739956531%2C-42.03336612816425&z=16" target="_blank" rel="noopener">Abrir mapa MyMaps de referência</a>
@@ -204,7 +204,7 @@ td.act{white-space:nowrap;text-align:right}
           Tire a foto ou preencha o formulário e clique em Salvar. Os dados ficam guardados no dispositivo.
         </div>
       </div>
-      <p class="note">O PDF sempre inclui todos os registros e traz a referência da foto salva para consulta.</p>
+      <p class="note">O PDF sempre inclui todos os registros e traz o link direto da foto no Google Drive.</p>
     </section>
   </div>
 </div>
@@ -215,6 +215,7 @@ td.act{white-space:nowrap;text-align:right}
 <script>
 (function(){
   var MYMAPS_BASE = "https://www.google.com/maps/d/u/0/edit?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4";
+  var DRIVE_UPLOAD_URL = "https://script.google.com/macros/s/AKfycbyzZzGG1nWZfCDcl2oiU10xr7tUP75se40ECyKYrkV9zvtxAWwJGYWfFtUGBxZkRz2K/exec";
   var $ = function(id){ return document.getElementById(id); };
   var LS = "lombadas_vistoria_v2", LS_RESP = "lombadas_vistoria_resp";
   var records = [], editingKey = null;
@@ -244,10 +245,8 @@ td.act{white-space:nowrap;text-align:right}
   function isProb(v){ return v==="Inexistente" || v==="Ruim"; }
   function pillClass(v){ return v==="Bom"?"p-good":v==="Regular"?"p-warn":"p-bad"; }
 
-  // Sugere um ID baseado na proximidade de registros já salvos no MyMaps/GPS ou código curto do local
   function sugerirIdPorLocal(lat, lon, bairro){
     if(typeof lat === "number" && typeof lon === "number"){
-      // Procura se já existe alguma lombada a menos de ~35m para sugerir sequência próxima
       var proximo = records.find(function(r){
         if(!r.coords) return false;
         var dLat = (r.coords.lat - lat) * 111000;
@@ -382,7 +381,11 @@ td.act{white-space:nowrap;text-align:right}
 
   function render(){ renderStrip(); renderRows(); }
 
-  window.abrirFoto = function(base64Str, idLabel){
+  window.abrirFoto = function(fotoStr, idLabel){
+    if(fotoStr && fotoStr.indexOf("http") === 0){
+      window.open(fotoStr, "_blank", "noopener");
+      return;
+    }
     var novaJanela = window.open("", "_blank");
     if(!novaJanela){
       toast("Permita pop-ups para abrir a foto em nova aba.", 4000);
@@ -391,8 +394,8 @@ td.act{white-space:nowrap;text-align:right}
     novaJanela.document.write(
       "<!doctype html><title>Foto Lombada " + (idLabel||"") + "</title>" +
       "<body style='margin:0;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px;font-family:sans-serif'>" +
-      "<img src='" + base64Str + "' style='max-width:100%;max-height:85vh;border-radius:6px'>" +
-      "<a download='lombada-" + (idLabel||"foto") + ".jpg' href='" + base64Str + "' style='color:#fff;background:#1D5FA6;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px'>Baixar imagem</a>" +
+      "<img src='" + fotoStr + "' style='max-width:100%;max-height:85vh;border-radius:6px'>" +
+      "<a download='lombada-" + (idLabel||"foto") + ".jpg' href='" + fotoStr + "' style='color:#fff;background:#1D5FA6;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:14px'>Baixar imagem</a>" +
       "</body>"
     );
     novaJanela.document.close();
@@ -493,7 +496,7 @@ td.act{white-space:nowrap;text-align:right}
   try{ $("resp").value=localStorage.getItem(LS_RESP)||""; }catch(e){}
   $("resp").addEventListener("input", function(){ try{ localStorage.setItem(LS_RESP,$("resp").value); }catch(e){} });
 
-  /* ---------- Câmera, GPS, Endereço, ID MyMaps & IA ---------- */
+  /* ---------- Câmera, GPS, Endereço, ID MyMaps, IA & Drive ---------- */
   $("camTriggerBtn").addEventListener("click", function(){
     $("cameraInput").value = "";
     $("cameraInput").click();
@@ -503,7 +506,7 @@ td.act{white-space:nowrap;text-align:right}
     var file = e.target.files[0];
     if(!file) return;
 
-    toast("Obtendo localização, endereço e analisando foto...", 6000);
+    toast("Obtendo GPS, analisando foto e salvando no Drive...", 7000);
 
     if(navigator.geolocation){
       navigator.geolocation.getCurrentPosition(async function(position){
@@ -535,8 +538,7 @@ td.act{white-space:nowrap;text-align:right}
     var img = new Image();
     img.onload = function(){
       var canvas = document.createElement("canvas");
-      // Resolução compacta para preservar espaço no localStorage e envio rápido
-      var maxDim = 800;
+      var maxDim = 1024;
       var w = img.width, h = img.height;
       if(w > maxDim || h > maxDim){
         if(w > h){ h = Math.round((h * maxDim) / w); w = maxDim; }
@@ -545,40 +547,50 @@ td.act{white-space:nowrap;text-align:right}
       canvas.width = w;
       canvas.height = h;
       canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-      var base64Image = canvas.toDataURL("image/jpeg", 0.65);
+      var base64Image = canvas.toDataURL("image/jpeg", 0.75);
       fotoAtual = base64Image;
       URL.revokeObjectURL(img.src);
 
-      fetch("/api/analisar-lombada", {
+      var reqIA = fetch("/api/analisar-lombada", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: base64Image })
-      })
-      .then(async function(res){
+      }).then(async function(res){
         var texto = await res.text();
         try { return JSON.parse(texto); }
-        catch(err) { throw new Error("Status " + res.status + ": " + texto.slice(0, 80)); }
-      })
-      .then(function(dados){
-        if(dados.error){
-          toast("Erro na IA: " + dados.error, 6000);
-          $("f-alt").focus();
-          return;
-        }
-        if(dados.tipo) $("f-tipo").value = dados.tipo;
-        if(dados.vertical) $("f-vert").value = dados.vertical;
-        if(dados.horizontal) $("f-hor").value = dados.horizontal;
-        if(dados.observacoes) $("f-obs").value = dados.observacoes;
+        catch(err) { throw new Error("Status " + res.status); }
+      });
 
-        if(dados.lombada_detectada === false){
-          toast("Nenhuma lombada clara na foto. Confira os campos e preencha altura/comprimento.", 5500);
+      var reqDrive = (DRIVE_UPLOAD_URL && DRIVE_UPLOAD_URL.indexOf("http") === 0)
+        ? fetch(DRIVE_UPLOAD_URL, {
+            method: "POST",
+            body: JSON.stringify({ image: base64Image, id: $("f-num").value.trim() || "lombada" })
+          }).then(function(r){ return r.json(); }).catch(function(){ return null; })
+        : Promise.resolve(null);
+
+      Promise.all([reqIA, reqDrive]).then(function(resultados){
+        var dados = resultados[0];
+        var driveRes = resultados[1];
+
+        if(driveRes && driveRes.url){
+          fotoAtual = driveRes.url;
+        }
+
+        if(dados && !dados.error){
+          if(dados.tipo) $("f-tipo").value = dados.tipo;
+          if(dados.vertical) $("f-vert").value = dados.vertical;
+          if(dados.horizontal) $("f-hor").value = dados.horizontal;
+          if(dados.observacoes) $("f-obs").value = dados.observacoes;
+        }
+
+        if(driveRes && driveRes.url){
+          toast("Foto salva no Drive e IA concluída! Informe altura e comprimento.");
         } else {
-          toast("IA preenchida! Agora informe altura e comprimento.");
+          toast("IA concluída! Informe altura e comprimento.");
         }
         $("f-alt").focus();
-      })
-      .catch(function(err){
-        toast("IA falhou (" + err.message + "). Preencha os campos manualmente.", 6500);
+      }).catch(function(err){
+        toast("Aviso: " + err.message + ". Preencha os campos manualmente.", 6500);
         $("f-alt").focus();
       });
     };
@@ -628,7 +640,8 @@ td.act{white-space:nowrap;text-align:right}
       startY: 36,
       head: [["ID", "Bairro", "Logradouro", "Tipo", "Sinal. vertical", "Sinal. horizontal", "Altura", "Compr.", "Foto", "Observações"]],
       body: list.map(function(r){
-        var refFoto = r.foto ? ("Salva (" + r.num + ")") : "Sem foto";
+        var temLinkDrive = r.foto && r.foto.indexOf("http") === 0;
+        var labelFoto = temLinkDrive ? "Abrir Foto" : (r.foto ? "Salva local" : "-");
         return [
           r.num,
           r.bairro,
@@ -638,14 +651,14 @@ td.act{white-space:nowrap;text-align:right}
           r.hor,
           r.altura !== "" && r.altura != null ? r.altura + " cm" : "-",
           r.comprimento !== "" && r.comprimento != null ? r.comprimento + " m" : "-",
-          refFoto,
+          labelFoto,
           r.obs || ""
         ];
       }),
       styles: { font:"helvetica", fontSize:8, cellPadding:2, textColor:[23, 34, 48], lineColor:[217, 223, 230], lineWidth:0.1 },
       headStyles: { fillColor:[29, 95, 166], textColor:255, fontStyle:"bold" },
       alternateRowStyles: { fillColor:[246, 248, 250] },
-      columnStyles: { 0:{cellWidth:18}, 3:{cellWidth:19}, 4:{cellWidth:24}, 5:{cellWidth:25}, 6:{cellWidth:16}, 7:{cellWidth:17}, 8:{cellWidth:22} },
+      columnStyles: { 0:{cellWidth:18}, 3:{cellWidth:19}, 4:{cellWidth:24}, 5:{cellWidth:25}, 6:{cellWidth:16}, 7:{cellWidth:17}, 8:{cellWidth:20} },
       margin: { left:14, right:14, bottom:16 },
       didParseCell: function(d){
         if(d.section === "body" && (d.column.index === 4 || d.column.index === 5)){
@@ -655,6 +668,18 @@ td.act{white-space:nowrap;text-align:right}
         }
         if(d.section === "body" && d.column.index === 3 && d.cell.raw === "Irregular"){
           d.cell.styles.textColor = [154, 91, 0]; d.cell.styles.fontStyle = "bold";
+        }
+        if(d.section === "body" && d.column.index === 8 && d.cell.raw === "Abrir Foto"){
+          d.cell.styles.textColor = [29, 95, 166];
+          d.cell.styles.fontStyle = "bold";
+        }
+      },
+      didDrawCell: function(d){
+        if(d.section === "body" && d.column.index === 8 && d.cell.raw === "Abrir Foto"){
+          var reg = list[d.row.index];
+          if(reg && reg.foto && reg.foto.indexOf("http") === 0){
+            doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: reg.foto });
+          }
         }
       },
       didDrawPage: function(){
@@ -673,9 +698,9 @@ td.act{white-space:nowrap;text-align:right}
     try {
       if(!records.length){ toast("Não há registros para exportar."); return; }
       var esc = function(v){ v = String(v == null ? "" : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-      var lines = [["ID", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Foto salva", "Observações"].join(";")];
+      var lines = [["ID", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
       sorted(records).forEach(function(r){
-        lines.push([r.num, r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura||"", r.comprimento||"", r.foto?"Sim":"Não", r.obs||""].map(esc).join(";"));
+        lines.push([r.num, r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura||"", r.comprimento||"", r.foto||"", r.obs||""].map(esc).join(";"));
       });
 
       var blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/csv;charset=utf-8;" });
