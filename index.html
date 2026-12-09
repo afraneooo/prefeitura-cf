@@ -743,9 +743,8 @@
         updated_by:activeUserId,
         updated_at:new Date().toISOString()
       };
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rec.key);
       let saved;
-      if(isUuid){
+      if(previous){
         const {data,error} = await supabaseClient.from("lombadas").update(payload).eq("id",rec.key).select("*").single();
         if(error) throw error;
         saved = data;
