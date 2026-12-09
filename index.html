@@ -740,7 +740,8 @@
         longitude:rec.coords ? rec.coords.lon : null,
         foto_path:rec.fotoPath || null,
         foto_drive_url:rec.fotoDriveUrl || null,
-        updated_by:activeUserId
+        updated_by:activeUserId,
+        updated_at:new Date().toISOString()
       };
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rec.key);
       let saved;
@@ -781,7 +782,7 @@
   }
 
   async function enviarFotoDriveAposSalvar(rec){
-    if(!rec || !rec.foto || !String(rec.foto).startsWith("data:image/")) return rec;
+    if(!rec || !rec.fotoData || !String(rec.fotoData).startsWith("data:image/")) return rec;
     if(!(DRIVE_UPLOAD_URL && DRIVE_UPLOAD_URL.indexOf("http") === 0)){
       toast("Lombada salva. Drive não configurado; a foto ficou salva no dispositivo.", 6500);
       return rec;
@@ -789,7 +790,7 @@
     try{
       const response = await fetch(DRIVE_UPLOAD_URL, {
         method:"POST",
-        body:JSON.stringify({ image:rec.foto, id:idArquivoFoto(), hora:rec.hora || horaAtual })
+        body:JSON.stringify({ image:rec.fotoData, id:idArquivoFoto(), hora:rec.hora || horaAtual })
       });
       const driveRes = await response.json();
       if(!response.ok || !driveRes || !driveRes.url) throw new Error("O Drive não confirmou o recebimento.");
