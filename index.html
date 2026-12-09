@@ -108,6 +108,23 @@
     <p class="hint" style="margin:14px 0 0">O acesso é restrito a usuários autorizados.</p>
   </div>
 </section>
+<section class="auth-screen" id="setPasswordScreen" hidden>
+  <div class="auth-card">
+    <p class="org">SEMMURB · Mobilidade Urbana · Cabo Frio</p>
+    <h1>Definir senha</h1>
+    <p>Seu convite foi confirmado. Crie uma senha para acessar o sistema de vistoria.</p>
+    <form id="setPasswordForm" novalidate>
+      <label>Nova senha
+        <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Mínimo de 8 caracteres">
+      </label>
+      <label>Confirmar nova senha
+        <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Digite a senha novamente">
+      </label>
+      <p id="setPasswordError" class="auth-error" role="alert" hidden></p>
+      <button class="primary" id="setPasswordBtn" type="submit">Salvar senha e entrar</button>
+    </form>
+  </div>
+</section>
 <div class="wrap" id="appShell" hidden>
   <header>
     <div>
@@ -1151,6 +1168,7 @@
     }
   });
 
+  const AUTH_FLOW_TYPE = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type");
   const SUPABASE_URL = "https://vqufgtnqislhafwdtunx.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12";
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
@@ -1246,6 +1264,12 @@
 
   async function activateSession(session){
     if(!session || !session.user){ showLogin(); return; }
+    if(AUTH_FLOW_TYPE === "invite" && !window.__invitePasswordSaved){
+      $("authScreen").hidden = true;
+      $("appShell").hidden = true;
+      $("setPasswordScreen").hidden = false;
+      return;
+    }
     if(sessionStartedFor === session.user.id){ return; }
     sessionStartedFor = session.user.id;
     const {data:profile,error} = await supabaseClient
@@ -1282,6 +1306,46 @@
   $("resp").addEventListener("input", () => {
     if(!activeUserId) return;
     try{ localStorage.setItem(LS_RESP + "_" + activeUserId, $("resp").value); }catch(e){}
+  });
+
+  $("setPasswordForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = $("newPassword").value;
+    const confirmation = $("confirmPassword").value;
+    const errorBox = $("setPasswordError");
+    const button = $("setPasswordBtn");
+    errorBox.hidden = true;
+    if(password.length < 8){
+      errorBox.textContent = "A senha precisa ter pelo menos 8 caracteres.";
+      errorBox.hidden = false;
+      return;
+    }
+    if(password !== confirmation){
+      errorBox.textContent = "As senhas não coincidem.";
+      errorBox.hidden = false;
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Salvando senha…";
+    try{
+      const {data,error} = await supabaseClient.auth.updateUser({password});
+      if(error) throw error;
+      window.__invitePasswordSaved = true;
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      $("setPasswordScreen").hidden = true;
+      $("newPassword").value = "";
+      $("confirmPassword").value = "";
+      const {data:sessionData} = await supabaseClient.auth.getSession();
+      sessionStartedFor = null;
+      await activateSession(sessionData.session);
+      toast("Senha criada com sucesso. Bem-vindo ao sistema!");
+    }catch(error){
+      errorBox.textContent = error.message || "Não foi possível salvar a senha. Solicite um novo convite.";
+      errorBox.hidden = false;
+    }finally{
+      button.disabled = false;
+      button.textContent = "Salvar senha e entrar";
+    }
   });
 
   $("loginForm").addEventListener("submit", async (event) => {
