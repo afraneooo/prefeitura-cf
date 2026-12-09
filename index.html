@@ -291,7 +291,7 @@
 
   function saveLocal(){
     try{
-      localStorage.setItem(LS, JSON.stringify(records));
+      localStorage.setItem(LS, JSON.stringify(records.map(({fotoData,...safe}) => safe)));
       return true;
     }catch(e){
       toast("Armazenamento do navegador cheio. Exclua registros antigos ou reduza as fotos.", 7000);
@@ -784,7 +784,9 @@
   async function enviarFotoDriveAposSalvar(rec){
     if(!rec || !rec.fotoData || !String(rec.fotoData).startsWith("data:image/")) return rec;
     if(!(DRIVE_UPLOAD_URL && DRIVE_UPLOAD_URL.indexOf("http") === 0)){
-      toast("Lombada salva. Drive não configurado; a foto ficou salva no dispositivo.", 6500);
+      delete rec.fotoData;
+      saveLocal();
+      toast("Foto salva no Supabase. Cópia no Google Drive não configurada.", 6500);
       return rec;
     }
     try{
@@ -804,6 +806,7 @@
       toast("Foto salva no Supabase e cópia enviada ao Google Drive.");
     }catch(err){
       delete rec.fotoData;
+      saveLocal();
       toast("Registro salvo no Supabase, mas a cópia no Google Drive falhou.", 7000);
     }
     return rec;
