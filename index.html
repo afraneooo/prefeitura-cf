@@ -96,28 +96,28 @@ td.act{white-space:nowrap;text-align:right}
 
       <form id="form" novalidate>
         <div class="row2">
-          <label>ID (MyMaps / Local)
-            <input id="f-num" required autocomplete="off" placeholder="Ex.: CF-012">
+          <label>ID (manual)
+            <input id="f-num" required autocomplete="off" placeholder="Digite o ID">
           </label>
           <label>Bairro
-            <input id="f-bairro" required autocomplete="off" placeholder="Ex.: Centro">
+            <input id="f-bairro" required autocomplete="off" placeholder="Auto / GPS">
           </label>
         </div>
 
         <label>Logradouro e número
-          <input id="f-log" required autocomplete="off" placeholder="Ex.: Av. Teixeira e Souza, 120">
+          <input id="f-log" required autocomplete="off" placeholder="Auto / GPS">
         </label>
 
         <div class="row2">
-          <label>Altura (cm)
+          <label>Altura (cm · manual)
             <input id="f-alt" type="number" step="0.1" min="0" inputmode="decimal" autocomplete="off" placeholder="Ex.: 10">
           </label>
-          <label>Comprimento (m)
+          <label>Comprimento (m · manual)
             <input id="f-comp" type="number" step="0.01" min="0" inputmode="decimal" autocomplete="off" placeholder="Ex.: 3.70">
           </label>
         </div>
 
-        <label>Tipo de lombada
+        <label>Tipo de lombada (IA)
           <select id="f-tipo" required>
             <option value="">Selecione</option>
             <option>Tipo A</option>
@@ -126,7 +126,7 @@ td.act{white-space:nowrap;text-align:right}
           </select>
         </label>
 
-        <label>Situação da sinalização vertical
+        <label>Situação da sinalização vertical (IA)
           <select id="f-vert" required>
             <option value="">Selecione</option>
             <option>Inexistente</option>
@@ -136,7 +136,7 @@ td.act{white-space:nowrap;text-align:right}
           </select>
         </label>
 
-        <label>Situação da sinalização horizontal
+        <label>Situação da sinalização horizontal (IA)
           <select id="f-hor" required>
             <option value="">Selecione</option>
             <option>Inexistente</option>
@@ -146,8 +146,8 @@ td.act{white-space:nowrap;text-align:right}
           </select>
         </label>
 
-        <label>Observações (opcional)
-          <textarea id="f-obs" placeholder="Ex.: placa tombada, pintura apagada"></textarea>
+        <label>Observações (IA / opcional)
+          <textarea id="f-obs" placeholder="Preenchido pela IA ou manualmente"></textarea>
         </label>
 
         <p id="formError" class="note" style="color:var(--bad);margin:0" hidden></p>
@@ -201,7 +201,7 @@ td.act{white-space:nowrap;text-align:right}
         </table>
         <div id="empty" class="empty" hidden>
           <b>Nenhuma lombada cadastrada</b>
-          Tire a foto ou preencha o formulário e clique em Salvar. Os dados ficam guardados no dispositivo.
+          Tire a foto para análise automática ou clique em Salvar. Os dados ficam guardados no dispositivo.
         </div>
       </div>
       <p class="note">O PDF sempre inclui todos os registros e traz o link direto da foto no Google Drive.</p>
@@ -218,7 +218,7 @@ td.act{white-space:nowrap;text-align:right}
   var DRIVE_UPLOAD_URL = "https://script.google.com/macros/s/AKfycbyzZzGG1nWZfCDcl2oiU10xr7tUP75se40ECyKYrkV9zvtxAWwJGYWfFtUGBxZkRz2K/exec";
   var $ = function(id){ return document.getElementById(id); };
   var LS = "lombadas_vistoria_v2", LS_RESP = "lombadas_vistoria_resp";
-  var records = [], editingKey = null;
+  var records = [], editingKey = null, activeRecordKey = null;
   var fotoAtual = "", coordsAtual = null;
 
   function loadLocal(){
@@ -244,30 +244,6 @@ td.act{white-space:nowrap;text-align:right}
   function sorted(list){ return list.slice().sort(function(a,b){ return String(a.num).localeCompare(String(b.num),"pt-BR",{numeric:true}); }); }
   function isProb(v){ return v==="Inexistente" || v==="Ruim"; }
   function pillClass(v){ return v==="Bom"?"p-good":v==="Regular"?"p-warn":"p-bad"; }
-
-  function sugerirIdPorLocal(lat, lon, bairro){
-    if(typeof lat === "number" && typeof lon === "number"){
-      var proximo = records.find(function(r){
-        if(!r.coords) return false;
-        var dLat = (r.coords.lat - lat) * 111000;
-        var dLon = (r.coords.lon - lon) * 111000 * Math.cos(lat * Math.PI / 180);
-        return Math.hypot(dLat, dLon) < 35;
-      });
-      if(proximo){
-        return proximo.num + "-A";
-      }
-      var sigla = (bairro || "CF").replace(/[^A-Za-zÀ-ÿ]/g,"").slice(0,2).toUpperCase() || "CF";
-      var latCode = Math.abs(Math.round((lat + 22.89) * 10000));
-      var lonCode = Math.abs(Math.round((lon + 42.03) * 10000));
-      return sigla + "-" + String(latCode).slice(-2) + String(lonCode).slice(-2);
-    }
-    var m = 0;
-    records.forEach(function(r){
-      var n = parseInt(String(r.num).replace(/\D+/g,""), 10);
-      if(!isNaN(n) && n > m) m = n;
-    });
-    return "CF-" + String(m + 1).padStart(3, "0");
-  }
 
   function atualizarLinkMapa(lat, lon){
     var link = $("mymapsLink");
@@ -338,16 +314,16 @@ td.act{white-space:nowrap;text-align:right}
 
     list.forEach(function(r){
       var tr=document.createElement("tr");
-      tr.appendChild(mk("td","num",r.num));
-      tr.appendChild(mk("td","",r.bairro));
-      tr.appendChild(mk("td","",r.logradouro));
+      tr.appendChild(mk("td","num",r.num || "-"));
+      tr.appendChild(mk("td","",r.bairro || "-"));
+      tr.appendChild(mk("td","",r.logradouro || "-"));
 
       var tt=document.createElement("td");
-      tt.appendChild(mk("span","pill "+(r.tipo==="Irregular"?"p-warn":"p-neutral"),r.tipo));
+      tt.appendChild(mk("span","pill "+(r.tipo==="Irregular"?"p-warn":"p-neutral"),r.tipo || "Pendente"));
       tr.appendChild(tt);
 
-      var tv=document.createElement("td"); tv.appendChild(pill(r.vert)); tr.appendChild(tv);
-      var th=document.createElement("td"); th.appendChild(pill(r.hor)); tr.appendChild(th);
+      var tv=document.createElement("td"); tv.appendChild(pill(r.vert || "Inexistente")); tr.appendChild(tv);
+      var th=document.createElement("td"); th.appendChild(pill(r.hor || "Inexistente")); tr.appendChild(th);
 
       tr.appendChild(mk("td","dim", r.altura !== "" && r.altura != null ? r.altura + " cm" : "-"));
       tr.appendChild(mk("td","dim", r.comprimento !== "" && r.comprimento != null ? r.comprimento + " m" : "-"));
@@ -402,10 +378,9 @@ td.act{white-space:nowrap;text-align:right}
   };
 
   function resetForm(){
-    editingKey=null; $("form").reset();
+    editingKey=null; activeRecordKey=null; $("form").reset();
     fotoAtual=""; coordsAtual=null;
     atualizarLinkMapa(null, null);
-    $("f-num").value = sugerirIdPorLocal(null, null, "");
     $("formTitle").textContent="Nova lombada";
     $("saveBtn").textContent="Salvar lombada";
     $("cancelBtn").hidden=true;
@@ -414,24 +389,24 @@ td.act{white-space:nowrap;text-align:right}
 
   function startEdit(key){
     var r=records.filter(function(x){return x.key===key})[0]; if(!r) return;
-    editingKey=key;
+    editingKey=key; activeRecordKey=key;
     fotoAtual=r.foto||"";
     coordsAtual=r.coords||null;
     atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon);
-    $("f-num").value=r.num;
-    $("f-bairro").value=r.bairro;
-    $("f-log").value=r.logradouro;
+    $("f-num").value=r.num || "";
+    $("f-bairro").value=r.bairro || "";
+    $("f-log").value=r.logradouro || "";
     $("f-alt").value=r.altura != null ? r.altura : "";
     $("f-comp").value=r.comprimento != null ? r.comprimento : "";
-    $("f-tipo").value=r.tipo;
-    $("f-vert").value=r.vert;
-    $("f-hor").value=r.hor;
+    $("f-tipo").value=r.tipo || "";
+    $("f-vert").value=r.vert || "";
+    $("f-hor").value=r.hor || "";
     $("f-obs").value=r.obs||"";
-    $("formTitle").textContent="Editando lombada "+r.num;
+    $("formTitle").textContent="Editando lombada "+(r.num || "");
     $("saveBtn").textContent="Salvar alterações";
     $("cancelBtn").hidden=false;
-    $("f-log").scrollIntoView({block:"center",behavior:"smooth"});
-    $("f-log").focus();
+    $("f-num").scrollIntoView({block:"center",behavior:"smooth"});
+    $("f-num").focus();
   }
 
   async function persist(rec){
@@ -446,10 +421,32 @@ td.act{white-space:nowrap;text-align:right}
     return true;
   }
 
+  function gravarAutomatico(parcial){
+    var key = editingKey || activeRecordKey || newKey();
+    if(!editingKey) activeRecordKey = key;
+    var existente = records.find(function(x){ return x.key === key; }) || {};
+    var rec = {
+      key: key,
+      num: $("f-num").value.trim() || existente.num || "",
+      bairro: $("f-bairro").value.trim() || existente.bairro || "",
+      logradouro: $("f-log").value.trim() || existente.logradouro || "",
+      altura: $("f-alt").value.trim() || existente.altura || "",
+      comprimento: $("f-comp").value.trim() || existente.comprimento || "",
+      tipo: $("f-tipo").value || existente.tipo || "",
+      vert: $("f-vert").value || existente.vert || "",
+      hor: $("f-hor").value || existente.hor || "",
+      obs: $("f-obs").value.trim() || existente.obs || "",
+      foto: fotoAtual || existente.foto || "",
+      coords: coordsAtual || existente.coords || null
+    };
+    if(parcial) Object.assign(rec, parcial);
+    persist(rec);
+  }
+
   async function removeRec(key){
     records=records.filter(function(x){return x.key!==key});
     saveLocal(); render(); toast("Lombada excluída.");
-    if(editingKey===key) resetForm();
+    if(editingKey===key || activeRecordKey===key) resetForm();
   }
 
   $("form").addEventListener("submit", async function(ev){
@@ -478,16 +475,25 @@ td.act{white-space:nowrap;text-align:right}
     var err=$("formError");
     if(miss.length){ err.textContent="Preencha: "+miss.join(", ")+"."; err.hidden=false; return; }
 
-    var dup=records.some(function(r){ return String(r.num).toLowerCase()===f.num.toLowerCase() && r.key!==editingKey; });
+    var checkKey = editingKey || activeRecordKey;
+    var dup=records.some(function(r){ return String(r.num).toLowerCase()===f.num.toLowerCase() && r.key!==checkKey; });
     if(dup){ err.textContent="Já existe uma lombada com o ID "+f.num+". Confira no MyMaps e use outro ID."; err.hidden=false; return; }
 
     err.hidden=true;
-    f.key=editingKey||newKey();
+    f.key=checkKey||newKey();
     var wasEdit=!!editingKey;
     $("saveBtn").disabled=true;
     var ok=await persist(f);
     $("saveBtn").disabled=false;
     if(ok){ toast(wasEdit?"Alterações salvas.":"Lombada salva."); resetForm(); }
+  });
+
+  ["f-num","f-alt","f-comp"].forEach(function(id){
+    $(id).addEventListener("input", function(){
+      if(activeRecordKey || editingKey){
+        gravarAutomatico();
+      }
+    });
   });
 
   $("cancelBtn").addEventListener("click", resetForm);
@@ -496,8 +502,9 @@ td.act{white-space:nowrap;text-align:right}
   try{ $("resp").value=localStorage.getItem(LS_RESP)||""; }catch(e){}
   $("resp").addEventListener("input", function(){ try{ localStorage.setItem(LS_RESP,$("resp").value); }catch(e){} });
 
-  /* ---------- Câmera, GPS, Endereço, ID MyMaps, IA & Drive ---------- */
+  /* ---------- Câmera, GPS, Endereço, IA & Drive (gravação automática) ---------- */
   $("camTriggerBtn").addEventListener("click", function(){
+    if(!editingKey) activeRecordKey = null;
     $("cameraInput").value = "";
     $("cameraInput").click();
   });
@@ -506,7 +513,7 @@ td.act{white-space:nowrap;text-align:right}
     var file = e.target.files[0];
     if(!file) return;
 
-    toast("Obtendo GPS, analisando foto e salvando no Drive...", 7000);
+    toast("Obtendo GPS, analisando foto com IA e gravando...", 7000);
 
     if(navigator.geolocation){
       navigator.geolocation.getCurrentPosition(async function(position){
@@ -515,23 +522,20 @@ td.act{white-space:nowrap;text-align:right}
         coordsAtual = { lat: lat, lon: lon };
         atualizarLinkMapa(lat, lon);
 
-        var bairroDetectado = $("f-bairro").value.trim() || "Cabo Frio";
         try {
           var res = await fetch("https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=" + lat + "&lon=" + lon);
           var data = await res.json();
           if(data && data.address){
-            bairroDetectado = data.address.suburb || data.address.neighbourhood || data.address.city_district || "Cabo Frio";
+            var bairroDetectado = data.address.suburb || data.address.neighbourhood || data.address.city_district || "Cabo Frio";
             $("f-bairro").value = bairroDetectado;
             var endCompleto = formatarEnderecoCompleto(data.address);
             if(endCompleto) $("f-log").value = endCompleto;
           }
         } catch(err){}
 
-        if(!editingKey){
-          $("f-num").value = sugerirIdPorLocal(lat, lon, bairroDetectado);
-        }
+        gravarAutomatico({ coords: coordsAtual });
       }, function(){
-        toast("GPS indisponível. Preencha o endereço e o ID do MyMaps.", 4500);
+        toast("GPS indisponível. Preencha o endereço e o ID manualmente.", 4500);
       }, { enableHighAccuracy: true, timeout: 10000 });
     }
 
@@ -549,6 +553,7 @@ td.act{white-space:nowrap;text-align:right}
       canvas.getContext("2d").drawImage(img, 0, 0, w, h);
       var base64Image = canvas.toDataURL("image/jpeg", 0.75);
       fotoAtual = base64Image;
+      gravarAutomatico({ foto: fotoAtual });
       URL.revokeObjectURL(img.src);
 
       var reqIA = fetch("/api/analisar-lombada", {
@@ -583,15 +588,13 @@ td.act{white-space:nowrap;text-align:right}
           if(dados.observacoes) $("f-obs").value = dados.observacoes;
         }
 
-        if(driveRes && driveRes.url){
-          toast("Foto salva no Drive e IA concluída! Informe altura e comprimento.");
-        } else {
-          toast("IA concluída! Informe altura e comprimento.");
-        }
-        $("f-alt").focus();
+        gravarAutomatico({ foto: fotoAtual });
+        toast("IA analisou e gravou! Informe ID, altura e comprimento.");
+        $("f-num").focus();
       }).catch(function(err){
-        toast("Aviso: " + err.message + ". Preencha os campos manualmente.", 6500);
-        $("f-alt").focus();
+        gravarAutomatico({ foto: fotoAtual });
+        toast("Aviso IA: " + err.message + ". Dados gravados; preencha ID, altura e comprimento.", 6500);
+        $("f-num").focus();
       });
     };
     img.src = URL.createObjectURL(file);
