@@ -59,7 +59,7 @@
     .toolbar .search{flex:1 1 200px}
     .toolbar select{width:auto;flex:0 0 auto}
     .tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
-    table{width:100%;border-collapse:collapse;min-width:920px}
+    table{width:100%;border-collapse:collapse;min-width:980px}
     th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;text-align:left;color:var(--muted);background:var(--bg);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
     td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
     tr:last-child td{border-bottom:0}
@@ -98,6 +98,7 @@
       <div class="hint" id="geoInfo" style="margin-bottom:10px">
         <a id="mymapsLink" href="https://www.google.com/maps/d/u/0/edit?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4&ll=-22.89400739956531%2C-42.03336612816425&z=16" target="_blank" rel="noopener">Abrir mapa MyMaps de referência</a>
         <span id="coordText"></span>
+        <span id="horaFotoText"></span>
       </div>
 
       <form id="form" novalidate>
@@ -191,6 +192,7 @@
           <thead>
             <tr>
               <th>ID</th>
+              <th>Hora</th>
               <th>Bairro</th>
               <th>Logradouro</th>
               <th>Tipo</th>
@@ -232,6 +234,7 @@
   let activeRecordKey = null;
   let fotoAtual = "";
   let coordsAtual = null;
+  let horaAtual = "";
 
   function loadLocal(){
     try{
@@ -252,6 +255,14 @@
 
   function newKey(){
     return "l" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  }
+
+  function formatarHoraAtual(dateObj = new Date()){
+    return dateObj.toLocaleTimeString("pt-BR", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+  }
+
+  function atualizarHoraInfo(hora){
+    $("horaFotoText").textContent = hora ? ` · Hora: ${hora}` : "";
   }
 
   function toast(msg, ms){
@@ -292,6 +303,39 @@
     const rua = addr.road || addr.pedestrian || addr.footway || addr.path || "";
     const numero = addr.house_number || "";
     return rua && numero ? `${rua}, ${numero}` : rua;
+  }
+
+  function carimbarHorarioNaFoto(img, horaStr){
+    const canvas = document.createElement("canvas");
+    const maxDim = 1024;
+    let w = img.width, h = img.height;
+    if(w > maxDim || h > maxDim){
+      if(w > h){ h = Math.round((h * maxDim) / w); w = maxDim; }
+      else { w = Math.round((w * maxDim) / h); h = maxDim; }
+    }
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const texto = `Hora: ${horaStr}`;
+    const fontSize = Math.max(16, Math.round(w * 0.028));
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    const padX = Math.round(fontSize * 0.6);
+    const padY = Math.round(fontSize * 0.4);
+    const boxW = ctx.measureText(texto).width + padX * 2;
+    const boxH = fontSize + padY * 2;
+    const margin = Math.round(fontSize * 0.6);
+    const x = Math.max(margin, w - boxW - margin);
+    const y = Math.max(margin, h - boxH - margin);
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textBaseline = "middle";
+    ctx.fillText(texto, x + padX, y + boxH / 2);
+
+    return canvas.toDataURL("image/jpeg", 0.75);
   }
 
   function mk(tag, cls, text){
@@ -356,6 +400,7 @@
     list.forEach((r) => {
       const tr = document.createElement("tr");
       tr.appendChild(mk("td", "num", r.num || "-"));
+      tr.appendChild(mk("td", "dim", r.hora || "-"));
       tr.appendChild(mk("td", "", r.bairro || "-"));
       tr.appendChild(mk("td", "", r.logradouro || "-"));
 
@@ -390,7 +435,7 @@
 
       tr.appendChild(mk("td", "obs", r.obs || ""));
 
-      const ta = document.createElement("td", "act");
+      const ta = document.createElement("td");
       ta.className = "act";
       const be = mk("button", "small", "Editar");
       be.type = "button";
@@ -446,7 +491,9 @@
     $("f-comp").value = "";
     fotoAtual = "";
     coordsAtual = null;
+    horaAtual = "";
     atualizarLinkMapa(null, null);
+    atualizarHoraInfo("");
     $("formTitle").textContent = "Nova lombada";
     $("saveBtn").textContent = "Salvar lombada";
     $("cancelBtn").hidden = true;
@@ -460,7 +507,9 @@
     activeRecordKey = key;
     fotoAtual = r.foto || "";
     coordsAtual = r.coords || null;
+    horaAtual = r.hora || "";
     atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon);
+    atualizarHoraInfo(horaAtual);
     $("f-num").value = r.num || "";
     $("f-bairro").value = r.bairro || "";
     $("f-log").value = r.logradouro || "";
@@ -499,6 +548,7 @@
     const rec = {
       key,
       num: $("f-num").value.trim() || existente.num || "",
+      hora: horaAtual || existente.hora || "",
       bairro: $("f-bairro").value.trim() || existente.bairro || "",
       logradouro: $("f-log").value.trim() || existente.logradouro || "",
       altura: $("f-alt").value.trim() || existente.altura || "",
@@ -526,6 +576,7 @@
     ev.preventDefault();
     const f = {
       num: $("f-num").value.trim(),
+      hora: horaAtual,
       bairro: $("f-bairro").value.trim(),
       logradouro: $("f-log").value.trim(),
       altura: $("f-alt").value.trim(),
@@ -597,7 +648,10 @@
     const file = e.target.files[0];
     if(!file) return;
 
-    toast("Obtendo GPS, analisando foto com IA e gravando...", 7000);
+    horaAtual = formatarHoraAtual(new Date());
+    atualizarHoraInfo(horaAtual);
+
+    toast(`Hora ${horaAtual} gravada. Obtendo GPS e analisando foto...`, 7000);
 
     if(navigator.geolocation){
       navigator.geolocation.getCurrentPosition(async (position) => {
@@ -616,7 +670,7 @@
           }
         }catch(err){}
 
-        gravarAutomatico({ coords: coordsAtual });
+        gravarAutomatico({ coords: coordsAtual, hora: horaAtual });
       }, () => {
         toast("GPS indisponível. Preencha o endereço e o ID manualmente.", 4500);
       }, { enableHighAccuracy: true, timeout: 10000 });
@@ -624,25 +678,15 @@
 
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const maxDim = 1024;
-      let w = img.width, h = img.height;
-      if(w > maxDim || h > maxDim){
-        if(w > h){ h = Math.round((h * maxDim) / w); w = maxDim; }
-        else { w = Math.round((w * maxDim) / h); h = maxDim; }
-      }
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-      const base64Image = canvas.toDataURL("image/jpeg", 0.75);
+      const base64Image = carimbarHorarioNaFoto(img, horaAtual);
       fotoAtual = base64Image;
-      gravarAutomatico({ foto: fotoAtual });
+      gravarAutomatico({ foto: fotoAtual, hora: horaAtual });
       URL.revokeObjectURL(img.src);
 
       const reqIA = fetch(AI_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: base64Image })
+        body: JSON.stringify({ image: base64Image, hora: horaAtual })
       }).then(async (res) => {
         const texto = await res.text();
         try{ return JSON.parse(texto); }
@@ -652,7 +696,7 @@
       const reqDrive = (DRIVE_UPLOAD_URL && DRIVE_UPLOAD_URL.indexOf("http") === 0)
         ? fetch(DRIVE_UPLOAD_URL, {
             method: "POST",
-            body: JSON.stringify({ image: base64Image, id: $("f-num").value.trim() || "lombada" })
+            body: JSON.stringify({ image: base64Image, id: $("f-num").value.trim() || "lombada", hora: horaAtual })
           }).then((r) => r.json()).catch(() => null)
         : Promise.resolve(null);
 
@@ -666,12 +710,12 @@
           if(dados.observacoes) $("f-obs").value = dados.observacoes;
         }
 
-        gravarAutomatico({ foto: fotoAtual });
-        toast("IA analisou e gravou! Informe ID, altura e comprimento.");
+        gravarAutomatico({ foto: fotoAtual, hora: horaAtual });
+        toast(`Hora ${horaAtual} gravada na foto! Informe ID, altura e comprimento.`);
         $("f-num").focus();
       }).catch((err) => {
-        gravarAutomatico({ foto: fotoAtual });
-        toast(`Aviso IA: ${err.message}. Dados gravados; preencha ID, altura e comprimento.`, 6500);
+        gravarAutomatico({ foto: fotoAtual, hora: horaAtual });
+        toast(`Aviso IA: ${err.message}. Hora ${horaAtual} gravada; preencha ID, altura e comprimento.`, 6500);
         $("f-num").focus();
       });
     };
@@ -721,12 +765,13 @@
 
     doc.autoTable({
       startY: 36,
-      head: [["ID", "Bairro", "Logradouro", "Tipo", "Sinal. vertical", "Sinal. horizontal", "Altura", "Compr.", "Foto", "Observações"]],
+      head: [["ID", "Hora", "Bairro", "Logradouro", "Tipo", "Sinal. vertical", "Sinal. horizontal", "Altura", "Compr.", "Foto", "Observações"]],
       body: list.map((r) => {
         const temLinkDrive = r.foto && r.foto.indexOf("http") === 0;
         const labelFoto = temLinkDrive ? "Abrir Foto" : (r.foto ? "Salva local" : "-");
         return [
           r.num,
+          r.hora || "-",
           r.bairro,
           r.logradouro,
           r.tipo,
@@ -741,24 +786,24 @@
       styles: { font:"helvetica", fontSize:8, cellPadding:2, textColor:[23, 34, 48], lineColor:[217, 223, 230], lineWidth:0.1 },
       headStyles: { fillColor:[29, 95, 166], textColor:255, fontStyle:"bold" },
       alternateRowStyles: { fillColor:[246, 248, 250] },
-      columnStyles: { 0:{cellWidth:18}, 3:{cellWidth:19}, 4:{cellWidth:24}, 5:{cellWidth:25}, 6:{cellWidth:16}, 7:{cellWidth:17}, 8:{cellWidth:20} },
+      columnStyles: { 0:{cellWidth:16}, 1:{cellWidth:18}, 4:{cellWidth:18}, 5:{cellWidth:22}, 6:{cellWidth:23}, 7:{cellWidth:15}, 8:{cellWidth:16}, 9:{cellWidth:19} },
       margin: { left:14, right:14, bottom:16 },
       didParseCell: (d) => {
-        if(d.section === "body" && (d.column.index === 4 || d.column.index === 5)){
+        if(d.section === "body" && (d.column.index === 5 || d.column.index === 6)){
           const v = d.cell.raw;
           if(isProb(v)){ d.cell.styles.textColor = [179, 38, 30]; d.cell.styles.fontStyle = "bold"; }
           else if(v === "Regular"){ d.cell.styles.textColor = [154, 91, 0]; }
         }
-        if(d.section === "body" && d.column.index === 3 && d.cell.raw === "Irregular"){
+        if(d.section === "body" && d.column.index === 4 && d.cell.raw === "Irregular"){
           d.cell.styles.textColor = [154, 91, 0]; d.cell.styles.fontStyle = "bold";
         }
-        if(d.section === "body" && d.column.index === 8 && d.cell.raw === "Abrir Foto"){
+        if(d.section === "body" && d.column.index === 9 && d.cell.raw === "Abrir Foto"){
           d.cell.styles.textColor = [29, 95, 166];
           d.cell.styles.fontStyle = "bold";
         }
       },
       didDrawCell: (d) => {
-        if(d.section === "body" && d.column.index === 8 && d.cell.raw === "Abrir Foto"){
+        if(d.section === "body" && d.column.index === 9 && d.cell.raw === "Abrir Foto"){
           const reg = list[d.row.index];
           if(reg && reg.foto && reg.foto.indexOf("http") === 0){
             doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: reg.foto });
@@ -784,9 +829,9 @@
         v = String(v == null ? "" : v);
         return /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       };
-      const lines = [["ID", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
+      const lines = [["ID", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
       sorted(records).forEach((r) => {
-        lines.push([r.num, r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
+        lines.push([r.num, r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
       });
 
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/csv;charset=utf-8;" });
