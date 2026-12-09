@@ -75,6 +75,10 @@
     .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:13px;max-width:calc(100% - 32px);z-index:20}
     .resp{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:12px}
     .resp label{flex:1 1 220px}
+    .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.62);display:none;align-items:center;justify-content:center;padding:18px;z-index:50}
+    .modal-backdrop.open{display:flex}.modal{width:min(100%,420px);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;box-shadow:0 18px 60px rgba(0,0,0,.25)}
+    .modal h2{font-family:var(--font-display);font-size:18px;margin:0 0 6px}.modal p{color:var(--muted);font-size:12px;margin:0 0 14px}
+    .classification{padding:10px 12px;border-radius:6px;background:var(--accent-soft);font-weight:600;margin:12px 0}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
   </style>
 </head>
 <body>
@@ -193,6 +197,7 @@
           <thead>
             <tr>
               <th>ID</th>
+              <th>DATA</th>
               <th>Hora</th>
               <th>Bairro</th>
               <th>Logradouro</th>
@@ -217,7 +222,14 @@
     </section>
   </div>
 </div>
-<div class="toast" id="toast" hidden></div>
+<div class="modal-backdrop" id="measureModal" role="dialog" aria-modal="true" aria-labelledby="measureTitle"><div class="modal">
+<h2 id="measureTitle">Medidas da lombada</h2><p>Informe as dimensões observadas. A classificação será sugerida automaticamente.</p>
+<div class="row2"><label>Altura (cm)<input id="modalAlt" type="number" step="0.1" min="0" inputmode="decimal" placeholder="Ex.: 8"></label>
+<label>Comprimento (m)<input id="modalComp" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 3.70"></label></div>
+<div class="classification" id="classificationPreview">Classificação: informe as medidas</div>
+<p>Critério automático: Tipo A para comprimento de 3,40 a 4,00 m; Tipo B para 1,20 a 1,80 m. Altura acima de 10 cm ou medidas fora dessas faixas resulta em Irregular. Confirme conforme a vistoria de campo.</p>
+<div class="modal-actions"><button type="button" id="skipMeasuresBtn">Preencher depois</button><button type="button" class="primary" id="applyMeasuresBtn">Aplicar medidas</button></div>
+</div></div><div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
@@ -238,6 +250,8 @@
   let fotoAtual = "";
   let coordsAtual = null;
   let horaAtual = "";
+  let dataAtual = "";
+  let timestampAtual = null;
   let pontoMyMapsAtual = null;
 
   function loadLocal(){
@@ -264,6 +278,23 @@
   function formatarHoraAtual(dateObj = new Date()){
     return dateObj.toLocaleTimeString("pt-BR", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
   }
+  function formatarData(dateObj = new Date()){ return dateObj.toLocaleDateString("pt-BR"); }
+  function classificarDimensoes(altura, comprimento){
+    const h=Number(String(altura).replace(",", ".")), c=Number(String(comprimento).replace(",", "."));
+    if(!Number.isFinite(h)||!Number.isFinite(c)||h<=0||c<=0||h>10) return "Irregular";
+    if(c>=3.40&&c<=4.00) return "Tipo A";
+    if(c>=1.20&&c<=1.80) return "Tipo B";
+    return "Irregular";
+  }
+  function atualizarClassificacaoModal(){
+    const h=$("modalAlt").value,c=$("modalComp").value;
+    $("classificationPreview").textContent=h&&c?`Classificação automática: ${classificarDimensoes(h,c)}`:"Classificação: informe as medidas";
+  }
+  function abrirModalMedidas(){
+    $("modalAlt").value=$("f-alt").value||""; $("modalComp").value=$("f-comp").value||"";
+    atualizarClassificacaoModal(); $("measureModal").classList.add("open"); $("modalAlt").focus();
+  }
+  function fecharModalMedidas(){ $("measureModal").classList.remove("open"); }
 
   function atualizarHoraInfo(hora){
     $("horaFotoText").textContent = hora ? ` · Hora: ${hora}` : "";
@@ -456,6 +487,7 @@
     list.forEach((r) => {
       const tr = document.createElement("tr");
       tr.appendChild(mk("td", "num", r.num || "-"));
+      tr.appendChild(mk("td", "dim", r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : "-")));
       tr.appendChild(mk("td", "dim", r.hora || "-"));
       tr.appendChild(mk("td", "", r.bairro || "-"));
       tr.appendChild(mk("td", "", r.logradouro || "-"));
@@ -548,6 +580,8 @@
     fotoAtual = "";
     coordsAtual = null;
     horaAtual = "";
+    dataAtual = "";
+    timestampAtual = null;
     pontoMyMapsAtual = null;
     $("mymapsMatchText").textContent = "";
     atualizarLinkMapa(null, null);
@@ -566,6 +600,8 @@
     fotoAtual = r.foto || "";
     coordsAtual = r.coords || null;
     horaAtual = r.hora || "";
+    dataAtual = r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : "");
+    timestampAtual = r.timestamp || null;
     pontoMyMapsAtual = r.mymapsPointKey && r.coords ? { id:r.mymapsId || r.num, lat:r.coords.lat, lon:r.coords.lon, key:r.mymapsPointKey } : null;
     $("mymapsMatchText").textContent = pontoMyMapsAtual ? `✓ Registro vinculado ao My Maps: ${pontoMyMapsAtual.id}` : "";
     atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon);
@@ -637,6 +673,8 @@
     const f = {
       num: $("f-num").value.trim(),
       hora: horaAtual,
+      data: dataAtual || formatarData(new Date()),
+      timestamp: timestampAtual || Date.now(),
       bairro: $("f-bairro").value.trim(),
       logradouro: $("f-log").value.trim(),
       altura: $("f-alt").value.trim(),
@@ -696,6 +734,15 @@
   // quando o usuário confirma pelo botão "Salvar lombada".
 
   $("cancelBtn").addEventListener("click", resetForm);
+  ["modalAlt","modalComp"].forEach(id => $(id).addEventListener("input", atualizarClassificacaoModal));
+  $("applyMeasuresBtn").addEventListener("click", () => {
+    const alt=$("modalAlt").value.trim(), comp=$("modalComp").value.trim();
+    if(!alt||!comp||Number(alt)<=0||Number(comp)<=0){toast("Informe altura e comprimento válidos.",4000);return;}
+    $("f-alt").value=alt; $("f-comp").value=comp; $("f-tipo").value=classificarDimensoes(alt,comp);
+    fecharModalMedidas(); $("f-vert").focus();
+  });
+  $("skipMeasuresBtn").addEventListener("click", fecharModalMedidas);
+  $("measureModal").addEventListener("click", ev => {if(ev.target===$("measureModal")) fecharModalMedidas();});
   ["q", "fTipo", "fProb"].forEach((id) => $(id).addEventListener("input", renderRows));
 
   try{ $("resp").value = localStorage.getItem(LS_RESP) || ""; }catch(e){}
@@ -713,8 +760,11 @@
     const file = e.target.files[0];
     if(!file) return;
 
-    horaAtual = formatarHoraAtual(new Date());
-    atualizarHoraInfo(horaAtual);
+    timestampAtual = Date.now();
+    const instanteFoto = new Date(timestampAtual);
+    horaAtual = formatarHoraAtual(instanteFoto);
+    dataAtual = formatarData(instanteFoto);
+    atualizarHoraInfo(`${dataAtual} ${horaAtual}`);
     pontoMyMapsAtual = null;
     $("mymapsMatchText").textContent = "";
     toast(`Hora ${horaAtual} gravada. Obtendo GPS e procurando no My Maps...`, 7000);
@@ -756,7 +806,7 @@
 
     const img = new Image();
     img.onload = async () => {
-      const base64Image = carimbarHorarioNaFoto(img, horaAtual);
+      const base64Image = carimbarHorarioNaFoto(img, `${dataAtual} ${horaAtual}`);
       fotoAtual = base64Image;
       URL.revokeObjectURL(img.src);
 
@@ -787,10 +837,10 @@
           toast(pontoMyMapsAtual
           ? `Foto vinculada à lombada ${pontoMyMapsAtual.id} no My Maps. Informe altura e comprimento.`
           : `Foto registrada. ${$("f-num").value.trim() ? "Confira o ID informado." : "Informe o ID manualmente."}`);
-        $("f-num").focus();
+        abrirModalMedidas();
       }).catch((err) => {
           toast(`Aviso IA: ${err.message}. A foto ficou guardada no dispositivo; confira os dados.`, 6500);
-        $("f-num").focus();
+          abrirModalMedidas();
       });
     };
     img.onerror = () => {
@@ -843,12 +893,13 @@
 
     doc.autoTable({
       startY: 36,
-      head: [["ID", "Hora", "Bairro", "Logradouro", "Tipo", "Sinal. vertical", "Sinal. horizontal", "Altura", "Compr.", "Foto", "Observações"]],
+      head: [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo", "Sinal. vertical", "Sinal. horizontal", "Altura", "Compr.", "Foto", "Observações"]],
       body: list.map((r) => {
         const temLinkDrive = r.foto && r.foto.indexOf("http") === 0;
         const labelFoto = temLinkDrive ? "Abrir Foto" : (r.foto ? "Salva local" : "-");
         return [
           r.num,
+          r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : "-"),
           r.hora || "-",
           r.bairro,
           r.logradouro,
@@ -864,24 +915,24 @@
       styles: { font:"helvetica", fontSize:8, cellPadding:2, textColor:[23, 34, 48], lineColor:[217, 223, 230], lineWidth:0.1 },
       headStyles: { fillColor:[29, 95, 166], textColor:255, fontStyle:"bold" },
       alternateRowStyles: { fillColor:[246, 248, 250] },
-      columnStyles: { 0:{cellWidth:16}, 1:{cellWidth:18}, 4:{cellWidth:18}, 5:{cellWidth:22}, 6:{cellWidth:23}, 7:{cellWidth:15}, 8:{cellWidth:16}, 9:{cellWidth:19} },
+      columnStyles: { 0:{cellWidth:14}, 1:{cellWidth:17}, 2:{cellWidth:16}, 5:{cellWidth:17}, 6:{cellWidth:21}, 7:{cellWidth:22}, 8:{cellWidth:14}, 9:{cellWidth:15}, 10:{cellWidth:17} },
       margin: { left:14, right:14, bottom:16 },
       didParseCell: (d) => {
-        if(d.section === "body" && (d.column.index === 5 || d.column.index === 6)){
+        if(d.section === "body" && (d.column.index === 6 || d.column.index === 7)){
           const v = d.cell.raw;
           if(isProb(v)){ d.cell.styles.textColor = [179, 38, 30]; d.cell.styles.fontStyle = "bold"; }
           else if(v === "Regular"){ d.cell.styles.textColor = [154, 91, 0]; }
         }
-        if(d.section === "body" && d.column.index === 4 && d.cell.raw === "Irregular"){
+        if(d.section === "body" && d.column.index === 5 && d.cell.raw === "Irregular"){
           d.cell.styles.textColor = [154, 91, 0]; d.cell.styles.fontStyle = "bold";
         }
-        if(d.section === "body" && d.column.index === 9 && d.cell.raw === "Abrir Foto"){
+        if(d.section === "body" && d.column.index === 10 && d.cell.raw === "Abrir Foto"){
           d.cell.styles.textColor = [29, 95, 166];
           d.cell.styles.fontStyle = "bold";
         }
       },
       didDrawCell: (d) => {
-        if(d.section === "body" && d.column.index === 9 && d.cell.raw === "Abrir Foto"){
+        if(d.section === "body" && d.column.index === 10 && d.cell.raw === "Abrir Foto"){
           const reg = list[d.row.index];
           if(reg && reg.foto && reg.foto.indexOf("http") === 0){
             doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: reg.foto });
@@ -907,9 +958,9 @@
         v = String(v == null ? "" : v);
         return /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       };
-      const lines = [["ID", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
+      const lines = [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
       sorted(records).forEach((r) => {
-        lines.push([r.num, r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
+        lines.push([r.num, r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : ""), r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
       });
 
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/csv;charset=utf-8;" });
