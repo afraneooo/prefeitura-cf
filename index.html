@@ -117,6 +117,29 @@
     <span class="status" id="status" role="status"><span class="dot"></span><span id="statusText">Carregando…</span></span>
   </header>
 
+  <section class="card" id="usersCard" hidden style="margin-bottom:16px">
+    <h2>Gerenciar usuários</h2>
+    <p class="note" style="margin-top:0">Cadastre administradores e fiscais. O novo usuário receberá um convite por e-mail para definir a própria senha.</p>
+    <form id="userInviteForm">
+      <div class="row2">
+        <label>Nome completo<input id="userNome" maxlength="120" required autocomplete="name" placeholder="Nome do servidor"></label>
+        <label>Matrícula<input id="userMatricula" maxlength="40" autocomplete="off" placeholder="Matrícula (opcional)"></label>
+      </div>
+      <div class="row2">
+        <label>E-mail institucional<input id="userEmail" type="email" required autocomplete="email" placeholder="servidor@cabofrio.rj.gov.br"></label>
+        <label>Perfil<select id="userRole"><option value="fiscal">Fiscal</option><option value="admin">Administrador</option></select></label>
+      </div>
+      <p id="userInviteError" class="note" style="color:var(--bad);margin:0" hidden></p>
+      <div class="btns"><button class="primary" id="userInviteBtn" type="submit">Enviar convite</button><button id="userRefreshBtn" type="button">Atualizar lista</button></div>
+    </form>
+    <div class="tablebox" style="margin-top:14px">
+      <table style="min-width:620px">
+        <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th></tr></thead>
+        <tbody id="userRows"><tr><td colspan="5">Carregando usuários…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
   <div class="strip" id="strip"></div>
 
   <div class="grid">
@@ -1138,6 +1161,73 @@
     $("loginError").hidden = !message;
   }
 
+  async function gerenciarUsuarios(action, payload = {}) {
+    const { data, error } = await supabaseClient.functions.invoke("gerenciar-usuarios", {
+      body: { action, ...payload }
+    });
+    if(error) {
+      let detail = error.message || "Falha ao acessar o gerenciamento de usuários.";
+      try { const ctx = error.context; if(ctx && typeof ctx.json === "function"){ const body = await ctx.json(); if(body.error) detail = body.error; } } catch(e){}
+      throw new Error(detail);
+    }
+    if(data && data.error) throw new Error(data.error);
+    return data;
+  }
+
+  async function carregarUsuarios() {
+    const tbody = $("userRows");
+    tbody.textContent = "";
+    const loading = document.createElement("tr");
+    loading.appendChild(mk("td", "", "Carregando usuários…"));
+    tbody.appendChild(loading);
+    try {
+      const result = await gerenciarUsuarios("list");
+      tbody.textContent = "";
+      (result.users || []).forEach(user => {
+        const tr = document.createElement("tr");
+        tr.appendChild(mk("td", "", user.nome || "—"));
+        tr.appendChild(mk("td", "", user.matricula || "—"));
+        tr.appendChild(mk("td", "", user.email || "—"));
+        tr.appendChild(mk("td", "", user.role === "admin" ? "Administrador" : "Fiscal"));
+        tr.appendChild(mk("td", "", user.ativo ? "Ativo" : "Inativo"));
+        tbody.appendChild(tr);
+      });
+      if(!result.users || !result.users.length){
+        const tr = document.createElement("tr"); tr.appendChild(mk("td","","Nenhum usuário cadastrado.")); tbody.appendChild(tr);
+      }
+    } catch(error) {
+      tbody.textContent = "";
+      const tr = document.createElement("tr"); tr.appendChild(mk("td","", "Erro ao carregar usuários: " + error.message)); tbody.appendChild(tr);
+    }
+  }
+
+  $("userInviteForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = $("userInviteBtn");
+    const errorBox = $("userInviteError");
+    errorBox.hidden = true;
+    button.disabled = true;
+    button.textContent = "Enviando convite…";
+    try {
+      const result = await gerenciarUsuarios("invite", {
+        nome: $("userNome").value.trim(),
+        matricula: $("userMatricula").value.trim(),
+        email: $("userEmail").value.trim(),
+        role: $("userRole").value
+      });
+      $("userInviteForm").reset();
+      toast(result.message || "Convite enviado.");
+      await carregarUsuarios();
+    } catch(error) {
+      errorBox.textContent = error.message;
+      errorBox.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Enviar convite";
+    }
+  });
+  $("userRefreshBtn").addEventListener("click", carregarUsuarios);
+
   async function activateSession(session){
     if(!session || !session.user){ showLogin(); return; }
     if(sessionStartedFor === session.user.id){ return; }
@@ -1152,6 +1242,8 @@
     }
     activeUserId = session.user.id;
     activeRole = profile.role;
+    $("usersCard").hidden = profile.role !== "admin";
+    if(profile.role === "admin") await carregarUsuarios();
     LS = LS_BASE + "_" + activeUserId;
     $("signedUser").textContent = (profile.nome || session.user.email) + (profile.role === "admin" ? " · Administrador" : " · Fiscal");
     try{ $("resp").value = localStorage.getItem(LS_RESP + "_" + activeUserId) || profile.nome || ""; }catch(e){}
