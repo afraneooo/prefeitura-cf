@@ -372,7 +372,9 @@
     const ctx = canvas.getContext("2d");
     ctx.drawImage(img, 0, 0, w, h);
 
-    const texto = `Hora: ${horaStr}`;
+    const dataHora = new Date();
+    const dataBr = dataHora.toLocaleDateString("pt-BR");
+    const texto = `${dataBr} ${horaStr}`;
     const fontSize = Math.max(16, Math.round(w * 0.028));
     ctx.font = `bold ${fontSize}px sans-serif`;
     const padX = Math.round(fontSize * 0.6);
@@ -599,31 +601,6 @@
     return true;
   }
 
-  function gravarAutomatico(parcial){
-    const key = editingKey || activeRecordKey || (pontoMyMapsAtual ? pontoMyMapsAtual.key : newKey());
-    if(!editingKey) activeRecordKey = key;
-    const existente = records.find((x) => x.key === key) || {};
-    const rec = {
-      key,
-      num: $("f-num").value.trim() || existente.num || "",
-      hora: horaAtual || existente.hora || "",
-      bairro: $("f-bairro").value.trim() || existente.bairro || "",
-      logradouro: $("f-log").value.trim() || existente.logradouro || "",
-      altura: $("f-alt").value.trim() || existente.altura || "",
-      comprimento: $("f-comp").value.trim() || existente.comprimento || "",
-      tipo: $("f-tipo").value || existente.tipo || "",
-      vert: $("f-vert").value || existente.vert || "",
-      hor: $("f-hor").value || existente.hor || "",
-      obs: $("f-obs").value.trim() || existente.obs || "",
-      foto: fotoAtual || existente.foto || "",
-      coords: coordsAtual || existente.coords || null,
-      mymapsId: pontoMyMapsAtual ? pontoMyMapsAtual.id : (existente.mymapsId || ""),
-      mymapsPointKey: pontoMyMapsAtual ? pontoMyMapsAtual.key : (existente.mymapsPointKey || "")
-    };
-    if(parcial) Object.assign(rec, parcial);
-    persist(rec);
-  }
-
   async function removeRec(key){
     records = records.filter((x) => x.key !== key);
     saveLocal();
@@ -715,11 +692,8 @@
     }
   });
 
-  ["f-num", "f-alt", "f-comp"].forEach((id) => {
-    $(id).addEventListener("input", () => {
-      if(activeRecordKey || editingKey) gravarAutomatico();
-    });
-  });
+  // Nenhum campo é salvo automaticamente. O registro só é persistido
+  // quando o usuário confirma pelo botão "Salvar lombada".
 
   $("cancelBtn").addEventListener("click", resetForm);
   ["q", "fTipo", "fProb"].forEach((id) => $(id).addEventListener("input", renderRows));
@@ -773,7 +747,6 @@
           }
         }catch(err){}
 
-        gravarAutomatico({ coords: coordsAtual, hora: horaAtual });
         resolve(true);
       }, () => {
         toast("GPS indisponível. Preencha o endereço e o ID manualmente.", 4500);
@@ -789,7 +762,6 @@
 
       // Aguarda a identificação GPS/My Maps antes de nomear e enviar a fotografia.
       await gpsTask;
-      gravarAutomatico({ foto:fotoAtual, hora:horaAtual });
 
       const reqIA = fetch(AI_ENDPOINT, {
         method:"POST",
@@ -812,14 +784,12 @@
           if(dados.observacoes) $("f-obs").value = dados.observacoes;
         }
 
-        gravarAutomatico({ foto:fotoAtual, hora:horaAtual });
-        toast(pontoMyMapsAtual
+          toast(pontoMyMapsAtual
           ? `Foto vinculada à lombada ${pontoMyMapsAtual.id} no My Maps. Informe altura e comprimento.`
           : `Foto registrada. ${$("f-num").value.trim() ? "Confira o ID informado." : "Informe o ID manualmente."}`);
         $("f-num").focus();
       }).catch((err) => {
-        gravarAutomatico({ foto:fotoAtual, hora:horaAtual });
-        toast(`Aviso IA: ${err.message}. A foto ficou guardada no dispositivo; confira os dados.`, 6500);
+          toast(`Aviso IA: ${err.message}. A foto ficou guardada no dispositivo; confira os dados.`, 6500);
         $("f-num").focus();
       });
     };
