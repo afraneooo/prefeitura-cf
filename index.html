@@ -105,6 +105,7 @@
       <p id="loginError" class="auth-error" role="alert" hidden></p>
       <button class="primary" id="loginBtn" type="submit">Entrar no sistema</button>
     </form>
+    <p style="margin:12px 0 0"><button type="button" class="small" id="forgotPasswordBtn">Primeiro acesso / Esqueci minha senha</button></p>
     <p class="hint" style="margin:14px 0 0">O acesso é restrito a usuários autorizados.</p>
   </div>
 </section>
@@ -112,7 +113,7 @@
   <div class="auth-card">
     <p class="org">SEMMURB · Mobilidade Urbana · Cabo Frio</p>
     <h1>Definir senha</h1>
-    <p>Seu convite foi confirmado. Crie uma senha para acessar o sistema de vistoria.</p>
+    <p>Seu acesso foi validado. Crie ou redefina sua senha para entrar no sistema de vistoria.</p>
     <form id="setPasswordForm" novalidate>
       <label>Nova senha
         <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Mínimo de 8 caracteres">
@@ -1264,7 +1265,7 @@
 
   async function activateSession(session){
     if(!session || !session.user){ showLogin(); return; }
-    if(AUTH_FLOW_TYPE === "invite" && !window.__invitePasswordSaved){
+    if((AUTH_FLOW_TYPE === "invite" || AUTH_FLOW_TYPE === "recovery") && !window.__invitePasswordSaved){
       $("authScreen").hidden = true;
       $("appShell").hidden = true;
       $("setPasswordScreen").hidden = false;
@@ -1306,6 +1307,35 @@
   $("resp").addEventListener("input", () => {
     if(!activeUserId) return;
     try{ localStorage.setItem(LS_RESP + "_" + activeUserId, $("resp").value); }catch(e){}
+  });
+
+  $("forgotPasswordBtn").addEventListener("click", async () => {
+    const email = $("loginEmail").value.trim();
+    const errorBox = $("loginError");
+    errorBox.hidden = true;
+    if(!email){
+      errorBox.textContent = "Informe seu e-mail no campo acima para receber o link de criação ou redefinição de senha.";
+      errorBox.hidden = false;
+      $("loginEmail").focus();
+      return;
+    }
+    const button = $("forgotPasswordBtn");
+    button.disabled = true;
+    button.textContent = "Enviando…";
+    try{
+      const {error} = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      });
+      if(error) throw error;
+      errorBox.textContent = "Se esse e-mail estiver cadastrado, enviaremos um link para criar ou redefinir a senha. Verifique também o spam.";
+      errorBox.hidden = false;
+    }catch(error){
+      errorBox.textContent = error.message || "Não foi possível enviar o e-mail de recuperação.";
+      errorBox.hidden = false;
+    }finally{
+      button.disabled = false;
+      button.textContent = "Primeiro acesso / Esqueci minha senha";
+    }
   });
 
   $("setPasswordForm").addEventListener("submit", async (event) => {
