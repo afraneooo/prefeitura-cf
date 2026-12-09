@@ -154,8 +154,8 @@
     </form>
     <div class="tablebox" style="margin-top:14px">
       <table style="min-width:620px">
-        <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th></tr></thead>
-        <tbody id="userRows"><tr><td colspan="5">Carregando usuários…</td></tr></tbody>
+        <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody id="userRows"><tr><td colspan="6">Carregando usuários…</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -1214,6 +1214,28 @@
         tr.appendChild(mk("td", "", user.email || "—"));
         tr.appendChild(mk("td", "", user.role === "admin" ? "Administrador" : "Fiscal"));
         tr.appendChild(mk("td", "", user.ativo ? "Ativo" : "Inativo"));
+        const actions = mk("td");
+        const deleteButton = mk("button", "small danger", "Excluir");
+        deleteButton.type = "button";
+        deleteButton.disabled = user.id === activeUserId;
+        deleteButton.title = user.id === activeUserId ? "Não é permitido excluir sua própria conta" : "Excluir usuário";
+        deleteButton.addEventListener("click", async () => {
+          const label = user.nome || user.email || "este usuário";
+          if(!confirm("Tem certeza de que deseja excluir " + label + "? Esta ação não poderá ser desfeita. Usuários com vistorias ou histórico vinculados não poderão ser excluídos para preservar a auditoria.")) return;
+          deleteButton.disabled = true;
+          deleteButton.textContent = "Excluindo…";
+          try {
+            const result = await gerenciarUsuarios("delete", { user_id: user.id });
+            toast(result.message || "Usuário excluído.");
+            await carregarUsuarios();
+          } catch(error) {
+            toast(error.message || "Não foi possível excluir o usuário.", 9000);
+            deleteButton.disabled = false;
+            deleteButton.textContent = "Excluir";
+          }
+        });
+        actions.appendChild(deleteButton);
+        tr.appendChild(actions);
         tbody.appendChild(tr);
       });
       if(!result.users || !result.users.length){
@@ -1221,7 +1243,7 @@
       }
     } catch(error) {
       tbody.textContent = "";
-      const tr = document.createElement("tr"); tr.appendChild(mk("td","", "Erro ao carregar usuários: " + error.message)); tbody.appendChild(tr);
+      const tr = document.createElement("tr"); const cell = mk("td","", "Erro ao carregar usuários: " + error.message); cell.colSpan = 6; tr.appendChild(cell); tbody.appendChild(tr);
     }
   }
 
