@@ -773,10 +773,7 @@
   $("measureModal").addEventListener("click", ev => {if(ev.target===$("measureModal")) fecharModalMedidas();});
   ["q", "fTipo", "fProb"].forEach((id) => $(id).addEventListener("input", renderRows));
 
-  try{ $("resp").value = localStorage.getItem(LS_RESP) || ""; }catch(e){}
-  $("resp").addEventListener("input", () => {
-    try{ localStorage.setItem(LS_RESP, $("resp").value); }catch(e){}
-  });
+  try{ $("resp").value = ""; }catch(e){}
 
   $("camTriggerBtn").addEventListener("click", () => {
     if(!editingKey) activeRecordKey = null;
