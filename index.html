@@ -954,9 +954,14 @@
       // Aguarda a identificação GPS/My Maps antes de nomear e enviar a fotografia.
       await gpsTask;
 
+      const {data:authData} = await supabaseClient.auth.getSession();
+      if(!authData.session){ toast("Sua sessão expirou. Entre novamente."); return; }
       const reqIA = fetch(AI_ENDPOINT, {
         method:"POST",
-        headers:{ "Content-Type":"application/json" },
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":"Bearer " + authData.session.access_token
+        },
         body:JSON.stringify({ image:base64Image, hora:horaAtual })
       }).then(async (res) => {
         const texto = await res.text();
