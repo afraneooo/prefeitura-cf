@@ -113,7 +113,7 @@
         min-height:0!important;overflow:hidden!important;
       }
       #appShell>header{flex:0 0 auto!important;margin:0 0 10px!important}
-      #inspectionView{
+      #inspectionView:not([hidden]){
         display:flex!important;flex:1 1 0!important;
         width:100%!important;height:0!important;min-height:0!important;
         max-height:100%!important;flex-direction:column!important;overflow:hidden!important;
@@ -2085,10 +2085,11 @@
         const addAction = (label, action, payload, css = "small") => {
           const button = mk("button", css, label);
           button.type = "button";
-          button.disabled = user.id === activeUserId && action === "set_status";
+          button.disabled = user.id === activeUserId && (action === "set_status" || action === "delete");
           button.addEventListener("click", async () => {
             if(action === "reject" && !confirm("Rejeitar e excluir a solicitação de " + (user.nome || user.email) + "?")) return;
             if(action === "set_status" && payload.status === "blocked" && !confirm("Bloquear o acesso de " + (user.nome || user.email) + "?")) return;
+            if(action === "delete" && !confirm("Excluir definitivamente a conta de " + (user.nome || user.email) + "? Se houver vistorias vinculadas, a exclusão será impedida para preservar o histórico. Esta ação não pode ser desfeita.")) return;
             button.disabled = true;
             button.textContent = "Aguarde…";
             try {
@@ -2105,9 +2106,10 @@
         };
         if(status === "pending") {
           addAction("Aprovar", "approve", {}, "small primary");
-          addAction("Rejeitar", "reject", {}, "small danger");
+          addAction("Excluir solicitação", "reject", {}, "small danger");
         } else if(status === "active") {
           addAction("Bloquear", "set_status", {status:"blocked"}, "small danger");
+          addAction("Excluir", "delete", {}, "small danger");
         } else {
           addAction("Reativar", "set_status", {status:"active"}, "small primary");
           addAction("Excluir", "delete", {}, "small danger");
