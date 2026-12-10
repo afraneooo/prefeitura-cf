@@ -961,7 +961,7 @@
   }
 
   function parseCSV(texto){
-    const cab = String(texto).replace(/^\\uFEFF/, "").split(/\\r?\\n/,1)[0] || "";
+    const cab = String(texto).replace(/^\uFEFF/, "").split(/\r?\n/,1)[0] || "";
     const delimitador = (cab.match(/;/g) || []).length >= (cab.match(/,/g) || []).length ? ";" : ",";
     return parseCSVComDelimitador(texto, delimitador);
   }
