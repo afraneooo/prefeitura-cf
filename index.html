@@ -1264,7 +1264,7 @@
     if(!destino||destino.point_key===origem.point_key)return;
     const quantidade=records.filter(r=>r.mymapsPointKey===origem.point_key).length;
     if(!confirm("Unificar "+(origem.mymaps_id||origem.nome)+" com "+(destino.mymaps_id||destino.nome)+"? "+quantidade+" vistoria(s) vinculada(s) serão transferidas. O ponto de origem será removido. As vistorias e fotos serão preservadas.")){mapMergeMode=false;$("mapMergeCancelBtn").hidden=true;$("mapMergeHint").textContent="Associação cancelada.";return;}
-    const btn=$("mapMergeBtn");btn.disabled=true;mapMergeMode=false;$("mapMergeCancelBtn").hidden=true;
+    const btn=$("mapMergeBtn");btn.disabled=true;mapMergeMode=false;$("mapMergeCancelBtn").hidden=true;$("inspectionMap").style.cursor="";
     try{
       const {error:updateError}=await supabaseClient.from("lombadas").update({mymaps_id:destino.mymaps_id||destino.nome,mymaps_point_key:destino.point_key}).eq("mymaps_point_key",origem.point_key);
       if(updateError)throw updateError;
@@ -1275,7 +1275,7 @@
       selecionarPontoMapa(destino);renderMapMarkers();
       toast("Pontos unificados. "+quantidade+" vistoria(s) transferida(s); nenhuma vistoria ou foto foi apagada.",8000);
     }catch(error){$("mapPointError").textContent="Não foi possível unificar: "+(error.message||"erro desconhecido");$("mapPointError").hidden=false;}
-    finally{btn.disabled=false;}
+    finally{btn.disabled=false;$("inspectionMap").style.cursor="";}
   }
   async function excluirPontoMapa(){
     if(activeRole!=="admin"||!selectedMapPoint)return;
