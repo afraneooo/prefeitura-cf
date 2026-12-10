@@ -204,6 +204,22 @@
       .auth-card-head{margin-bottom:22px}.auth-card h2{font-size:24px}
     }
 
+  
+    .admin-users-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px}
+    .admin-create-card,.admin-list-card{min-width:0}
+    .admin-section-head{display:flex;gap:12px;align-items:center;margin-bottom:22px}
+    .admin-icon{width:42px;height:42px;flex:0 0 42px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:25px;font-weight:500}
+    .admin-section-head h2,.admin-list-head h2{font:700 19px var(--font-display);margin:4px 0 3px}
+    .admin-section-head p,.admin-list-head p{font-size:12px;color:var(--muted);margin:0;line-height:1.5}
+    .admin-create-card form{gap:14px}
+    .admin-create-card input,.admin-create-card select{background:#f8fafc;padding:10px 11px}
+    .admin-create-card form>button{min-height:42px}
+    .admin-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    .admin-list-card .tablebox{max-width:100%}
+    .admin-list-card table{min-width:620px}
+    @media(max-width:900px){.admin-users-layout{grid-template-columns:1fr}.admin-create-card form{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}.admin-create-card form>label:nth-of-type(3),.admin-create-card form>.hint,.admin-create-card form>#userInviteError,.admin-create-card form>button{grid-column:1/-1}}
+    @media(max-width:560px){.admin-create-card form{grid-template-columns:1fr}.admin-create-card form>*{grid-column:1/-1}.admin-list-head{align-items:flex-start}}
+
   </style>
 </head>
 <body>
@@ -282,28 +298,29 @@
   </header>
 
   <div id="adminView" class="app-view" hidden>
-  <section class="card" id="usersCard" style="margin-bottom:16px">
-    <div class="btns" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Administração · Usuários</h2><button type="button" id="backToInspectionBtn">Voltar à vistoria</button></div>
-    <p class="note" style="margin-top:0">Cadastre administradores e fiscais. O novo usuário receberá um convite por e-mail para definir a própria senha.</p>
-    <form id="userInviteForm">
-      <div class="row2">
+  <div class="admin-users-layout">
+    <section class="card admin-create-card" id="usersCard">
+      <div class="admin-section-head"><span class="admin-icon">＋</span><div><span class="auth-eyebrow">CONTAS E PERMISSÕES</span><h2>Novo usuário</h2><p>Cadastre um servidor e envie o convite para criar a senha.</p></div></div>
+      <form id="userInviteForm">
         <label>Nome completo<input id="userNome" maxlength="120" required autocomplete="name" placeholder="Nome do servidor"></label>
-        <label>Matrícula<input id="userMatricula" maxlength="40" autocomplete="off" placeholder="Matrícula (opcional)"></label>
-      </div>
-      <div class="row2">
+        <label>Matrícula <span class="hint">(opcional)</span><input id="userMatricula" maxlength="40" autocomplete="off" placeholder="Número da matrícula"></label>
         <label>E-mail institucional<input id="userEmail" type="email" required autocomplete="email" placeholder="servidor@cabofrio.rj.gov.br"></label>
-        <label>Perfil<select id="userRole"><option value="fiscal">Fiscal</option><option value="admin">Administrador</option></select></label>
+        <label>Tipo de acesso<select id="userRole"><option value="fiscal">Fiscal</option><option value="admin">Administrador</option></select></label>
+        <p class="hint">O usuário receberá um e-mail com um link seguro para definir a própria senha. A conta só terá acesso após estar ativa.</p>
+        <p id="userInviteError" class="note" style="color:var(--bad);margin:0" hidden></p>
+        <button class="primary" id="userInviteBtn" type="submit">Criar usuário e enviar convite <span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+    <section class="card admin-list-card">
+      <div class="admin-list-head"><div><span class="auth-eyebrow">ACESSO AO SISTEMA</span><h2>Usuários cadastrados</h2><p>Consulte os perfis e a situação de cada conta.</p></div><button id="userRefreshBtn" type="button" class="small">Atualizar</button></div>
+      <div class="tablebox">
+        <table style="min-width:620px">
+          <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="6">Carregando usuários…</td></tr></tbody>
+        </table>
       </div>
-      <p id="userInviteError" class="note" style="color:var(--bad);margin:0" hidden></p>
-      <div class="btns"><button class="primary" id="userInviteBtn" type="submit">Enviar convite</button><button id="userRefreshBtn" type="button">Atualizar lista</button></div>
-    </form>
-    <div class="tablebox" style="margin-top:14px">
-      <table style="min-width:620px">
-        <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
-        <tbody id="userRows"><tr><td colspan="6">Carregando usuários…</td></tr></tbody>
-      </table>
-    </div>
-  </section>
+    </section>
+  </div>
   <section class="card" id="legacyPhotoImportCard" style="margin-top:16px">
     <h2>Recuperar fotos antigas do Google Drive</h2>
     <p class="note">Selecione as imagens JPG extraídas do ZIP. O sistema compara o horário gravado no nome do arquivo com o horário de cada vistoria. Somente correspondências seguras serão vinculadas; os links originais do Drive serão preservados.</p>
