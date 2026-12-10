@@ -155,3 +155,28 @@ with check (
 );
 
 -- Ensure the new status remains aligned when an administrator changes active state.
+-- Keep map-point access aligned with the same active-account predicate.
+drop policy if exists map_points_read_active on public.map_points;
+create policy map_points_read_active
+on public.map_points
+for select
+to authenticated
+using ((select private.is_active_user()));
+
+drop policy if exists map_points_insert_active on public.map_points;
+create policy map_points_insert_active
+on public.map_points
+for insert
+to authenticated
+with check (
+  created_by = (select auth.uid())
+  and (select private.is_active_user())
+);
+
+drop policy if exists map_points_update_active on public.map_points;
+create policy map_points_update_active
+on public.map_points
+for update
+to authenticated
+using ((select private.is_active_user()))
+with check ((select private.is_active_user()));
