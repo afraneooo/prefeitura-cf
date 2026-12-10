@@ -87,6 +87,22 @@
     .modal-backdrop.open{display:flex}.modal{width:min(100%,420px);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;box-shadow:0 18px 60px rgba(0,0,0,.25)}
     .modal h2{font-family:var(--font-display);font-size:18px;margin:0 0 6px}.modal p{color:var(--muted);font-size:12px;margin:0 0 14px}
     .classification{padding:10px 12px;border-radius:6px;background:var(--accent-soft);font-weight:600;margin:12px 0}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+    /* Desktop: formulário e lista com rolagem independente. */
+    @media (min-width:901px){
+      html,body{height:100%;min-height:0}
+      body{height:100vh;height:100dvh;overflow:hidden;padding-block:12px}
+      .wrap{height:100%;max-width:1600px;display:flex;flex-direction:column;min-height:0}
+      header{flex:0 0 auto;margin-bottom:10px}
+      .strip{flex:0 0 auto;margin-bottom:12px}
+      .grid{flex:1 1 auto;min-height:0;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
+      .grid>.card{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+      .grid>.card:last-child{display:flex;flex-direction:column;overflow:hidden}
+      .grid>.card:last-child>h2,.grid>.card:last-child>.toolbar,.grid>.card:last-child>.resp{flex:0 0 auto}
+      .grid>.card:last-child>.tablebox{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+      .grid>.card:last-child>.tablebox thead th{position:sticky;top:0;z-index:2}
+      .grid>.card:last-child>.note{flex:0 0 auto;margin-bottom:0}
+    }
   </style>
 </head>
 <body>
@@ -262,6 +278,8 @@
         </label>
         <button class="primary" id="pdfBtn" type="button">Gerar PDF</button>
         <button id="csvBtn" type="button">Baixar CSV</button>
+        <button id="importCsvBtn" type="button">Importar CSV</button>
+        <input id="importCsvInput" type="file" accept=".csv,text/csv" hidden>
       </div>
       <div class="tablebox">
         <table>
@@ -1142,6 +1160,105 @@
     toast("PDF gerado com sucesso!");
   }
 
+
+  function normalizarCabecalhoCSV(v){
+    return String(v || "").replace(/^\uFEFF/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  }
+  function parseCSVComDelimitador(texto, delimitador){
+    const linhas=[]; let linha=[], campo="", aspas=false;
+    for(let i=0;i<texto.length;i++){
+      const c=texto[i], prox=texto[i+1];
+      if(c === '"'){ if(aspas && prox === '"'){campo+='"';i++;} else aspas=!aspas; }
+      else if(c === delimitador && !aspas){linha.push(campo);campo="";}
+      else if((c === "\n" || c === "\r") && !aspas){
+        if(c === "\r" && prox === "\n") i++;
+        linha.push(campo);campo="";
+        if(linha.some(v=>String(v).trim()!=="")) linhas.push(linha);
+        linha=[];
+      } else campo+=c;
+    }
+    linha.push(campo);
+    if(linha.some(v=>String(v).trim()!=="")) linhas.push(linha);
+    return linhas;
+  }
+  function parseCSV(texto){
+    const cab=String(texto).replace(/^\uFEFF/,"").split(/\r?\n/,1)[0]||"";
+    const delim=(cab.match(/;/g)||[]).length >= (cab.match(/,/g)||[]).length ? ";" : ",";
+    const linhas=parseCSVComDelimitador(texto,delim);
+    if(linhas.length<2) throw new Error("O arquivo não contém linhas de dados.");
+    return linhas;
+  }
+  function valorCSV(row,indices,nome){
+    const i=indices[normalizarCabecalhoCSV(nome)];
+    return i==null ? "" : String(row[i]==null?"":row[i]).trim();
+  }
+  function numeroCSV(v){
+    if(v==="") return null;
+    const n=Number(String(v).replace(",","."));
+    return Number.isFinite(n)?n:null;
+  }
+  function dataTimestampCSV(data,hora){
+    const m=String(data||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(!m) return Date.now();
+    const h=String(hora||"").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]),h?Number(h[1]):12,h?Number(h[2]):0,h&&h[3]?Number(h[3]):0).getTime();
+  }
+  async function importarCSVCloud(texto){
+    const linhas=parseCSV(texto), indices={};
+    linhas[0].forEach((h,i)=>{const k=normalizarCabecalhoCSV(h);if(k)indices[k]=i;});
+    const obrigatorios=["id","data","bairro","logradouro"];
+    const faltantes=obrigatorios.filter(k=>indices[k]==null);
+    if(faltantes.length) throw new Error("CSV incompatível. Colunas ausentes: "+faltantes.join(", "));
+    const chaves=new Set(records.map(r=>String(r.key||"")));
+    const pontos=new Set(records.map(r=>String(r.mymapsPointKey||"")).filter(Boolean));
+    const assinaturas=new Set(records.map(r=>[r.num,r.data,r.hora,r.bairro,r.logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|")));
+    let adicionados=0, ignorados=0, falhas=0;
+    for(let i=1;i<linhas.length;i++){
+      const row=linhas[i], num=valorCSV(row,indices,"ID");
+      if(!num){ignorados++;continue;}
+      const data=valorCSV(row,indices,"DATA"), hora=valorCSV(row,indices,"Hora");
+      const bairro=valorCSV(row,indices,"Bairro"), logradouro=valorCSV(row,indices,"Logradouro");
+      const lat=numeroCSV(valorCSV(row,indices,"Latitude")), lon=numeroCSV(valorCSV(row,indices,"Longitude"));
+      const mymapsPointKey=valorCSV(row,indices,"Chave do ponto My Maps");
+      const assinatura=[num,data,hora,bairro,logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|");
+      if((mymapsPointKey && pontos.has(mymapsPointKey)) || assinaturas.has(assinatura)){ignorados++;continue;}
+      const rec={
+        key:newKey(),num,data,hora,timestamp:dataTimestampCSV(data,hora),bairro,logradouro,
+        tipo:valorCSV(row,indices,"Tipo de lombada"),
+        vert:valorCSV(row,indices,"Sinalização vertical"),
+        hor:valorCSV(row,indices,"Sinalização horizontal"),
+        altura:valorCSV(row,indices,"Altura (cm)"),
+        comprimento:valorCSV(row,indices,"Comprimento (m)"),
+        foto:valorCSV(row,indices,"Link / Foto"),
+        obs:valorCSV(row,indices,"Observações"),
+        coords:lat!=null&&lon!=null?{lat,lon}:null,
+        mymapsId:valorCSV(row,indices,"ID My Maps"),
+        mymapsPointKey
+      };
+      const ok=await persist(rec);
+      if(ok){
+        adicionados++;
+        chaves.add(rec.key);
+        if(mymapsPointKey) pontos.add(mymapsPointKey);
+        assinaturas.add(assinatura);
+      }else falhas++;
+    }
+    return {adicionados,ignorados,falhas};
+  }
+  $("importCsvBtn").addEventListener("click",()=>$("importCsvInput").click());
+  $("importCsvInput").addEventListener("change",async ev=>{
+    const file=ev.target.files&&ev.target.files[0]; if(!file)return;
+    try{
+      const texto=await file.text(), total=Math.max(0,parseCSV(texto).length-1);
+      if(!confirm("O arquivo contém aproximadamente "+total+" registro(s). Os registros novos serão gravados no banco Supabase e os existentes serão mantidos. Duplicados serão ignorados. Continuar?"))return;
+      $("importCsvBtn").disabled=true;
+      const result=await importarCSVCloud(texto);
+      toast("Importação: "+result.adicionados+" adicionado(s), "+result.ignorados+" duplicado(s)/ignorado(s), "+result.falhas+" falha(s).",9000);
+      if(result.falhas) await carregarRegistrosCloud();
+    }catch(err){toast("Não foi possível importar o CSV: "+err.message,9000);}
+    finally{$("importCsvBtn").disabled=false;ev.target.value="";}
+  });
+
   $("csvBtn").addEventListener("click", () => {
     try{
       if(!records.length){ toast("Não há registros para exportar."); return; }
@@ -1149,9 +1266,9 @@
         v = String(v == null ? "" : v);
         return /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       };
-      const lines = [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
+      const lines = [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações", "Latitude", "Longitude", "ID My Maps", "Chave do ponto My Maps", "Chave interna do registro"].join(";")];
       sorted(records).forEach((r) => {
-        lines.push([r.num, r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : ""), r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
+        lines.push([r.num, r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : ""), r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || "", r.coords ? r.coords.lat : "", r.coords ? r.coords.lon : "", r.mymapsId || "", r.mymapsPointKey || "", r.key || ""].map(esc).join(";"));
       });
 
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/csv;charset=utf-8;" });
