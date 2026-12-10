@@ -312,7 +312,7 @@
       </form>
     </section>
     <section class="card admin-list-card">
-      <div class="admin-list-head"><div><span class="auth-eyebrow">ACESSO AO SISTEMA</span><h2>Usuários cadastrados</h2><p>Consulte os perfis e a situação de cada conta.</p></div><button id="userRefreshBtn" type="button" class="small">Atualizar</button></div>
+      <div class="admin-list-head"><div><span class="auth-eyebrow">ACESSO AO SISTEMA</span><h2>Usuários cadastrados</h2><p>Consulte os perfis e a situação de cada conta.</p></div><div class="btns"><button id="backToInspectionBtn" type="button" class="small">Voltar às vistorias</button><button id="userRefreshBtn" type="button" class="small">Atualizar</button></div></div>
       <div class="tablebox">
         <table style="min-width:620px">
           <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
@@ -2183,7 +2183,9 @@
       if(error) throw error;
       await activateSession(data.session);
     }catch(error){
-      $("loginError").textContent = "Não foi possível entrar. Confira o e-mail e a senha ou verifique se sua conta está ativa.";
+      console.error("Falha no login:", error);
+      const detail = error && error.message ? error.message : "erro inesperado";
+      $("loginError").textContent = "Não foi possível entrar: " + detail;
       $("loginError").hidden = false;
     }finally{
       $("loginBtn").disabled = false;
@@ -2204,6 +2206,14 @@
   });
 
   supabaseClient.auth.onAuthStateChange((event,session) => {
+    if(event === "PASSWORD_RECOVERY"){
+      $("authScreen").hidden = true;
+      $("recoveryScreen").hidden = true;
+      $("appShell").hidden = true;
+      $("setPasswordScreen").hidden = false;
+      $("newPassword").focus();
+      return;
+    }
     if(event === "SIGNED_OUT"){
       activeUserId = null;
       activeRole = null;
