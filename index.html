@@ -1461,7 +1461,12 @@
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let activeUserId = null;
   let activeRole = null;
-  let sessionStartedFor = null;\n  let mapPoints = [];\n  let leafletMap = null;\n  let mapMarkers = [];\n  let selectedMapPoint = null;\n  let mapPointIsNew = false;
+  let sessionStartedFor = null;
+  let mapPoints = [];
+  let leafletMap = null;
+  let mapMarkers = [];
+  let selectedMapPoint = null;
+  let mapPointIsNew = false;
 
   function showLogin(message){
     $("appShell").hidden = true;
