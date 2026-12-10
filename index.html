@@ -1149,7 +1149,10 @@
     $("mapPointDeleteBtn").hidden=!p||activeRole!=="admin";
     $("mapPhotoBtn").disabled=!p;
     $("mapPointError").hidden=true;
-    $("mapPointStatus").textContent=p?((p.mymaps_id||p.nome)+" · "+Number(p.latitude).toFixed(6)+", "+Number(p.longitude).toFixed(6)):"Novo local selecionado no mapa.";
+    if(p){
+      const perto=mapPoints.filter(x=>x.point_key!==p.point_key&&distanciaMetros(p.latitude,p.longitude,x.latitude,x.longitude)<=10);
+      $("mapPointStatus").textContent=(p.mymaps_id||p.nome)+" · "+Number(p.latitude).toFixed(6)+", "+Number(p.longitude).toFixed(6)+(perto.length?" · ATENÇÃO: "+perto.length+" possível(is) ponto(s) duplicado(s) a até 10 m: "+perto.slice(0,4).map(x=>x.mymaps_id||x.nome).join(", "):"");
+    }else $("mapPointStatus").textContent="Novo local selecionado no mapa.";
   }
   function selecionarPontoMapa(p){
     preencherEditorMapa(p);
