@@ -190,6 +190,18 @@
       </table>
     </div>
   </section>
+  <section class="card" id="legacyPhotoImportCard" style="margin-top:16px">
+    <h2>Recuperar fotos antigas do Google Drive</h2>
+    <p class="note">Selecione as imagens JPG extraídas do ZIP. O sistema compara o horário gravado no nome do arquivo com o horário de cada vistoria. Somente correspondências seguras serão vinculadas; os links originais do Drive serão preservados.</p>
+    <label>Fotos antigas (selecione os arquivos extraídos do ZIP)
+      <input id="legacyPhotosInput" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+    </label>
+    <div class="btns">
+      <button type="button" id="legacyPhotosPreviewBtn">Conferir correspondências</button>
+      <button type="button" class="primary" id="legacyPhotosImportBtn" hidden>Enviar fotos reconhecidas ao Supabase</button>
+    </div>
+    <p id="legacyPhotosStatus" class="note" aria-live="polite"></p>
+  </section>
   </div>
 
   <div id="inspectionView" class="app-view">
@@ -1616,6 +1628,100 @@
   let activeUserId = null;
   let activeRole = null;
   let sessionStartedFor = null;
+
+  // Importação controlada de fotos antigas: só associa arquivos com horário
+  // próximo de uma vistoria existente. Nunca altera o link original do Drive.
+  let legacyPhotoPlan = null;
+  $("legacyPhotosInput").addEventListener("change", () => {
+    legacyPhotoPlan = null;
+    $("legacyPhotosImportBtn").hidden = true;
+    $("legacyPhotosStatus").textContent = "";
+  });
+  $("legacyPhotosPreviewBtn").addEventListener("click", async () => {
+    if(activeRole !== "admin"){ toast("Somente o administrador pode importar fotos antigas."); return; }
+    const files = Array.from($("legacyPhotosInput").files || []);
+    if(!files.length){ toast("Selecione primeiro as fotos extraídas do ZIP."); return; }
+    $("legacyPhotosPreviewBtn").disabled = true;
+    $("legacyPhotosStatus").textContent = "Conferindo horários e registros...";
+    try{
+      const {data: rows,error} = await supabaseClient.from("lombadas")
+        .select("id,numero,data_vistoria,hora_vistoria,vistoriado_em,foto_path")
+        .order("vistoriado_em",{ascending:true});
+      if(error) throw error;
+      const candidates = [];
+      const withoutTimestamp = [];
+      for(const file of files){
+        if(!/^image\/(jpeg|png|webp)$/i.test(file.type || "")){ withoutTimestamp.push(file); continue; }
+        const match = file.name.match(/_(\d{13})\.(jpe?g|png|webp)$/i);
+        if(!match){ withoutTimestamp.push(file); continue; }
+        const fileTs = Number(match[1]);
+        const possible = (rows || []).filter(row => !row.foto_path).map(row => {
+          const rowTs = row.vistoriado_em ? Date.parse(row.vistoriado_em) :
+            Date.parse(String(row.data_vistoria || "") + "T" + String(row.hora_vistoria || "12:00:00") + "-03:00");
+          return {row,diff:Math.abs(rowTs-fileTs)};
+        }).filter(x => Number.isFinite(x.diff) && x.diff <= 120000).sort((a,b)=>a.diff-b.diff);
+        if(possible.length) candidates.push({file,row:possible[0].row,diff:possible[0].diff});
+        else withoutTimestamp.push(file);
+      }
+      candidates.sort((a,b)=>a.diff-b.diff);
+      const usedRows = new Set(), usedFiles = new Set(), matches = [];
+      for(const c of candidates){
+        if(usedRows.has(c.row.id) || usedFiles.has(c.file.name)) continue;
+        usedRows.add(c.row.id); usedFiles.add(c.file.name); matches.push(c);
+      }
+      const unmatched = files.filter(file => !usedFiles.has(file.name));
+      legacyPhotoPlan = {matches,unmatched};
+      $("legacyPhotosImportBtn").hidden = matches.length === 0;
+      const matchedText = matches.map(x => x.row.numero + " ← " + x.file.name + " (" + Math.round(x.diff/1000) + "s)").join("\n");
+      const unmatchedText = unmatched.map(x => "• " + x.name).join("\n");
+      $("legacyPhotosStatus").textContent =
+        matches.length + " foto(s) com correspondência segura; " + unmatched.length +
+        " sem correspondência (não serão vinculadas).\n\n" +
+        (matchedText ? "Correspondências:\n" + matchedText + "\n\n" : "") +
+        (unmatchedText ? "Arquivos sem correspondência:\n" + unmatchedText : "");
+    }catch(error){
+      legacyPhotoPlan = null;
+      $("legacyPhotosImportBtn").hidden = true;
+      $("legacyPhotosStatus").textContent = "Falha ao conferir as fotos: " + (error.message || error);
+    }finally{$("legacyPhotosPreviewBtn").disabled=false;}
+  });
+  $("legacyPhotosImportBtn").addEventListener("click", async () => {
+    if(activeRole !== "admin" || !activeUserId){ toast("Sessão administrativa necessária."); return; }
+    if(!legacyPhotoPlan || !legacyPhotoPlan.matches.length){ toast("Confira os arquivos antes de importar."); return; }
+    const matches = legacyPhotoPlan.matches;
+    const unmatchedCount = legacyPhotoPlan.unmatched.length;
+    if(!confirm("Serão enviadas " + matches.length + " foto(s) reconhecida(s) para o Storage privado. O campo foto_path será preenchido apenas nas vistorias correspondentes. Os links foto_drive_url serão mantidos intactos. " + unmatchedCount + " arquivo(s) sem correspondência ficarão fora da migração. Continuar?")) return;
+    $("legacyPhotosImportBtn").disabled = true;
+    $("legacyPhotosPreviewBtn").disabled = true;
+    let uploaded = 0, failed = 0;
+    for(let i=0;i<matches.length;i++){
+      const item = matches[i], file = item.file, row = item.row;
+      $("legacyPhotosStatus").textContent = "Enviando " + (i+1) + " de " + matches.length + ": " + row.numero;
+      try{
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = activeUserId + "/legacy/" + row.id + "." + ext;
+        const {error:uploadError} = await supabaseClient.storage.from("fotos-vistorias")
+          .upload(path,file,{contentType:file.type || "image/jpeg",upsert:true});
+        if(uploadError) throw uploadError;
+        const {data:updated,error:updateError} = await supabaseClient.from("lombadas")
+          .update({foto_path:path,updated_by:activeUserId,updated_at:new Date().toISOString()})
+          .eq("id",row.id).is("foto_path",null).select("id").maybeSingle();
+        if(updateError) throw updateError;
+        if(!updated) throw new Error("A vistoria já possui foto no Storage ou não pôde ser atualizada.");
+        uploaded++;
+      }catch(error){
+        console.error("Falha ao migrar foto antiga:",row.numero,error);
+        failed++;
+      }
+    }
+    try{await carregarRegistrosCloud();}catch(error){console.error("Falha ao atualizar a lista após a migração:",error);}
+    $("legacyPhotosStatus").textContent = "Migração concluída: " + uploaded + " foto(s) vinculada(s), " +
+      failed + " falha(s). " + unmatchedCount + " arquivo(s) sem correspondência não foram alterados. Os links originais do Drive foram preservados.";
+    $("legacyPhotosImportBtn").disabled = false;
+    $("legacyPhotosPreviewBtn").disabled = false;
+    if(uploaded === matches.length && failed === 0) $("legacyPhotosImportBtn").hidden = true;
+    toast("Migração: " + uploaded + " foto(s) concluída(s), " + failed + " falha(s).",9000);
+  });
   let mapPoints = [];
   let leafletMap = null;
   let mapMarkers = [];
