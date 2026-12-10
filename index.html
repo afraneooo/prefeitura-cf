@@ -320,19 +320,20 @@
   function isProb(v){ return v === "Inexistente" || v === "Ruim"; }
   function pillClass(v){ return v === "Bom" ? "p-good" : v === "Regular" ? "p-warn" : "p-bad"; }
 
-  function atualizarLinkMapa(lat, lon){
+  function atualizarLinkMapa(lat, lon, mymapsId){
     const link = $("mymapsLink");
-    if(typeof lat === "number" && typeof lon === "number"){
-      link.href = `${MYMAPS_BASE}&ll=${lat.toFixed(6)}%2C${lon.toFixed(6)}&z=18`;
-      link.textContent = "Ver ponto no MyMaps";
-      $("coordText").textContent = ` · GPS: ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    if(typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon)){
+      link.href = mymapsId
+        ? "https://www.google.com/maps/d/viewer?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4&ll=" + lat.toFixed(6) + "%2C" + lon.toFixed(6) + "&z=19"
+        : "https://www.google.com/maps?q=" + lat.toFixed(6) + "," + lon.toFixed(6);
+      link.textContent = mymapsId ? "Ver ponto no My Maps" : "Abrir localização GPS no Google Maps";
+      $("coordText").textContent = " · GPS: " + lat.toFixed(5) + ", " + lon.toFixed(5);
     } else {
-      link.href = `${MYMAPS_BASE}&ll=-22.894007%2C-42.033366&z=16`;
-      link.textContent = "Abrir mapa MyMaps de referência";
+      link.href = "https://www.google.com/maps/d/viewer?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4";
+      link.textContent = "Abrir mapa My Maps de referência";
       $("coordText").textContent = "";
     }
   }
-
   function formatarEnderecoCompleto(addr){
     if(!addr) return "";
     const rua = addr.road || addr.pedestrian || addr.footway || addr.path || "";
@@ -604,7 +605,7 @@
     timestampAtual = r.timestamp || null;
     pontoMyMapsAtual = r.mymapsPointKey && r.coords ? { id:r.mymapsId || r.num, lat:r.coords.lat, lon:r.coords.lon, key:r.mymapsPointKey } : null;
     $("mymapsMatchText").textContent = pontoMyMapsAtual ? `✓ Registro vinculado ao My Maps: ${pontoMyMapsAtual.id}` : "";
-    atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon);
+    atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon, pontoMyMapsAtual && pontoMyMapsAtual.id);
     atualizarHoraInfo(horaAtual);
     $("f-num").value = r.num || "";
     $("f-bairro").value = r.bairro || "";
@@ -958,9 +959,11 @@
         v = String(v == null ? "" : v);
         return /[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
       };
-      const lines = [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações"].join(";")];
+      const lines = [["ID", "DATA", "Hora", "Bairro", "Logradouro", "Tipo de lombada", "Sinalização vertical", "Sinalização horizontal", "Altura (cm)", "Comprimento (m)", "Link / Foto", "Observações", "Latitude", "Longitude", "ID My Maps", "Chave do ponto My Maps", "Chave interna do registro"].join(";")];
       sorted(records).forEach((r) => {
-        lines.push([r.num, r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : ""), r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || ""].map(esc).join(";"));
+        const lat = r.coords && Number.isFinite(Number(r.coords.lat)) ? Number(r.coords.lat) : "";
+        const lon = r.coords && Number.isFinite(Number(r.coords.lon)) ? Number(r.coords.lon) : "";
+        lines.push([r.num, r.data || (r.timestamp ? formatarData(new Date(r.timestamp)) : ""), r.hora || "", r.bairro, r.logradouro, r.tipo, r.vert, r.hor, r.altura || "", r.comprimento || "", r.foto || "", r.obs || "", lat, lon, r.mymapsId || "", r.mymapsPointKey || "", r.key || ""].map(esc).join(";"));
       });
 
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/csv;charset=utf-8;" });
