@@ -798,7 +798,8 @@
         rec.fotoPath = path;
       }else{
         rec.fotoPath = (previous && previous.fotoPath) || rec.fotoPath || "";
-        rec.fotoDriveUrl = (previous && previous.fotoDriveUrl) || rec.fotoDriveUrl || "";
+        const fotoInformada = rec.foto && /^https?:\\/\\//i.test(String(rec.foto)) ? String(rec.foto).trim() : "";
+        rec.fotoDriveUrl = (previous && previous.fotoDriveUrl) || rec.fotoDriveUrl || fotoInformada || "";
       }
 
       const payload = {
@@ -1515,7 +1516,7 @@
     const chaves=new Set(records.map(r=>String(r.key||"")));
     const pontos=new Set(records.map(r=>String(r.mymapsPointKey||"")).filter(Boolean));
     const assinaturas=new Set(records.map(r=>[r.num,r.data,r.hora,r.bairro,r.logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|")));
-    let adicionados=0, ignorados=0, falhas=0;
+    let adicionados=0, ignorados=0, falhas=0, atualizadosFotos=0;
     for(let i=1;i<linhas.length;i++){
       const row=linhas[i], num=valorCSV(row,indices,"ID");
       if(!num){ignorados++;continue;}
@@ -1524,6 +1525,19 @@
       const lat=numeroCSV(valorCSV(row,indices,"Latitude")), lon=numeroCSV(valorCSV(row,indices,"Longitude"));
       const mymapsPointKey=valorCSV(row,indices,"Chave do ponto My Maps");
       const assinatura=[num,data,hora,bairro,logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|");
+      const fotoCSV=valorCSV(row,indices,"Link / Foto");
+      const existente=records.find(r=>(mymapsPointKey && r.mymapsPointKey===mymapsPointKey) ||
+        [r.num,r.data,r.hora,r.bairro,r.logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|")===assinatura);
+      if(existente){
+        if(fotoCSV && /^https?:\\/\\//i.test(fotoCSV) && !existente.fotoPath && !existente.fotoDriveUrl){
+          const {error}=await supabaseClient.from("lombadas").update({foto_drive_url:fotoCSV,updated_by:activeUserId,updated_at:new Date().toISOString()}).eq("id",existente.key);
+          if(error){falhas++;continue;}
+          existente.fotoDriveUrl=fotoCSV;
+          existente.foto=fotoCSV;
+          atualizadosFotos++;
+        }else ignorados++;
+        continue;
+      }
       if((mymapsPointKey && pontos.has(mymapsPointKey)) || assinaturas.has(assinatura)){ignorados++;continue;}
       const rec={
         key:newKey(),num,data,hora,timestamp:dataTimestampCSV(data,hora),bairro,logradouro,
@@ -1532,7 +1546,7 @@
         hor:valorCSV(row,indices,"Sinalização horizontal"),
         altura:valorCSV(row,indices,"Altura (cm)"),
         comprimento:valorCSV(row,indices,"Comprimento (m)"),
-        foto:valorCSV(row,indices,"Link / Foto"),
+        foto:fotoCSV,
         obs:valorCSV(row,indices,"Observações"),
         coords:lat!=null&&lon!=null?{lat,lon}:null,
         mymapsId:valorCSV(row,indices,"ID My Maps"),
@@ -1546,7 +1560,7 @@
         assinaturas.add(assinatura);
       }else falhas++;
     }
-    return {adicionados,ignorados,falhas};
+    return {adicionados,ignorados,falhas,atualizadosFotos};
   }
   $("importCsvBtn").addEventListener("click",()=>$("importCsvInput").click());
   $("importCsvInput").addEventListener("change",async ev=>{
@@ -1556,7 +1570,7 @@
       if(!confirm("O arquivo contém aproximadamente "+total+" registro(s). Os registros novos serão gravados no banco Supabase e os existentes serão mantidos. Duplicados serão ignorados. Continuar?"))return;
       $("importCsvBtn").disabled=true;
       const result=await importarCSVCloud(texto);
-      toast("Importação: "+result.adicionados+" adicionado(s), "+result.ignorados+" duplicado(s)/ignorado(s), "+result.falhas+" falha(s).",9000);
+      toast("Importação: "+result.adicionados+" adicionado(s), "+result.atualizadosFotos+" link(s) de foto recuperado(s), "+result.ignorados+" ignorado(s), "+result.falhas+" falha(s).",10000);
       if(result.falhas) await carregarRegistrosCloud();
     }catch(err){toast("Não foi possível importar o CSV: "+err.message,9000);}
     finally{$("importCsvBtn").disabled=false;ev.target.value="";}
