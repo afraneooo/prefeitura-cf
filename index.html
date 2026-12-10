@@ -412,15 +412,17 @@
   function isProb(v){ return v === "Inexistente" || v === "Ruim"; }
   function pillClass(v){ return v === "Bom" ? "p-good" : v === "Regular" ? "p-warn" : "p-bad"; }
 
-  function atualizarLinkMapa(lat, lon){
+  function atualizarLinkMapa(lat, lon, mymapsId){
     const link = $("mymapsLink");
-    if(typeof lat === "number" && typeof lon === "number"){
-      link.href = `${MYMAPS_BASE}&ll=${lat.toFixed(6)}%2C${lon.toFixed(6)}&z=18`;
-      link.textContent = "Ver ponto no MyMaps";
-      $("coordText").textContent = ` · GPS: ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    if(typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon)){
+      link.href = mymapsId
+        ? "https://www.google.com/maps/d/viewer?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4&ll=" + lat.toFixed(6) + "%2C" + lon.toFixed(6) + "&z=19"
+        : "https://www.google.com/maps?q=" + lat.toFixed(6) + "," + lon.toFixed(6);
+      link.textContent = mymapsId ? "Ver ponto no My Maps" : "Abrir localização GPS no Google Maps";
+      $("coordText").textContent = " · GPS: " + lat.toFixed(5) + ", " + lon.toFixed(5);
     } else {
-      link.href = `${MYMAPS_BASE}&ll=-22.894007%2C-42.033366&z=16`;
-      link.textContent = "Abrir mapa MyMaps de referência";
+      link.href = MYMAPS_BASE;
+      link.textContent = "Abrir mapa My Maps de referência";
       $("coordText").textContent = "";
     }
   }
@@ -699,7 +701,7 @@
     timestampAtual = r.timestamp || null;
     pontoMyMapsAtual = r.mymapsPointKey && r.coords ? { id:r.mymapsId || r.num, lat:r.coords.lat, lon:r.coords.lon, key:r.mymapsPointKey } : null;
     $("mymapsMatchText").textContent = pontoMyMapsAtual ? `✓ Registro vinculado ao My Maps: ${pontoMyMapsAtual.id}` : "";
-    atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon);
+    atualizarLinkMapa(coordsAtual && coordsAtual.lat, coordsAtual && coordsAtual.lon, r.mymapsId);
     atualizarHoraInfo(horaAtual);
     $("f-num").value = r.num || "";
     $("f-bairro").value = r.bairro || "";
@@ -979,13 +981,13 @@
         const lat = position.coords.latitude;
         const lon = position.coords.longitude;
         coordsAtual = { lat, lon };
-        atualizarLinkMapa(lat, lon);
-
         const ponto = localizarNoMyMaps(lat, lon);
         if(ponto){
           aplicarPontoMyMaps(ponto);
+          atualizarLinkMapa(lat, lon, ponto.id);
           toast(`Lombada ${ponto.id} identificada no My Maps (${Math.round(ponto.distancia)} m).`);
         } else {
+          atualizarLinkMapa(lat, lon, null);
           $("mymapsMatchText").textContent = "Nenhum ponto do My Maps encontrado em até 30 m. ID manual necessário.";
         }
 
