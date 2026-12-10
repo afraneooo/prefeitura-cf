@@ -1178,6 +1178,8 @@
           const key=btn.getAttribute("data-record-key");
           marker.closePopup();
           mostrarAbaMapa(false);
+          $("q").value=String(ultimoRegistro.num||p.mymaps_id||"");
+          renderRows();
           setTimeout(()=>startEdit(key),80);
         });
       });
