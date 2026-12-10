@@ -220,6 +220,18 @@
     @media(max-width:900px){.admin-users-layout{grid-template-columns:1fr}.admin-create-card form{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}.admin-create-card form>label:nth-of-type(3),.admin-create-card form>.hint,.admin-create-card form>#userInviteError,.admin-create-card form>button{grid-column:1/-1}}
     @media(max-width:560px){.admin-create-card form{grid-template-columns:1fr}.admin-create-card form>*{grid-column:1/-1}.admin-list-head{align-items:flex-start}}
 
+    /* Cadastro público pode ser mais alto que a viewport, especialmente em celulares. */
+    #registerScreen{overflow-y:auto;place-items:start center}
+    #registerScreen .auth-layout{min-height:0;margin:auto}
+    #registerScreen .auth-card{padding-top:34px;padding-bottom:30px}
+    #registerScreen .auth-card form{gap:11px}
+    #registerScreen .auth-card input{height:42px;padding:10px 12px}
+    #registerScreen .auth-brand-foot{margin-top:28px}
+    @media(max-width:650px){
+      #registerScreen{padding:12px;place-items:start center}
+      #registerScreen .auth-card{padding:24px}
+      #registerScreen .auth-brand-foot{margin-top:18px}
+    }
   </style>
 </head>
 <body>
