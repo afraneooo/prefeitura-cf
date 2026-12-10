@@ -961,31 +961,9 @@
   }
 
   function parseCSV(texto){
-    const linhas = [];
-    let linha = [], campo = "", aspas = false;
-    for(let i=0;i<texto.length;i++){
-      const c = texto[i], prox = texto[i+1];
-      if(c === '"'){
-        if(aspas && prox === '"'){ campo += '"'; i++; }
-        else aspas = !aspas;
-      } else if((c === ";" || c === ",") && !aspas){
-        linha.push(campo); campo = "";
-        if(c === ";" ) linha._delimitador = ";";
-      } else if((c === "\n" || c === "\r") && !aspas){
-        if(c === "\r" && prox === "\n") i++;
-        linha.push(campo); campo = "";
-        if(linha.some(v => String(v).trim() !== "")) linhas.push(linha);
-        linha = [];
-      } else campo += c;
-    }
-    linha.push(campo);
-    if(linha.some(v => String(v).trim() !== "")) linhas.push(linha);
-    if(linhas.length < 2) throw new Error("O arquivo não contém linhas de dados.");
-    // Reinterpreta usando o delimitador predominante do cabeçalho.
-    const cab = texto.split(/\r?\n/,1)[0] || "";
+    const cab = String(texto).replace(/^\\uFEFF/, "").split(/\\r?\\n/,1)[0] || "";
     const delimitador = (cab.match(/;/g) || []).length >= (cab.match(/,/g) || []).length ? ";" : ",";
-    if(delimitador === ",") return parseCSVComDelimitador(texto, ",");
-    return linhas;
+    return parseCSVComDelimitador(texto, delimitador);
   }
 
   function parseCSVComDelimitador(texto, delimitador){
