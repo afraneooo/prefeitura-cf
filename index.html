@@ -1180,7 +1180,8 @@
           mostrarAbaMapa(false);
           $("q").value=String(ultimoRegistro.num||p.mymaps_id||"");
           renderRows();
-          setTimeout(()=>startEdit(key),80);
+          $("q").focus();
+          $("q").scrollIntoView({block:"center",behavior:"smooth"});
         });
       });
       marker.on("click",()=>{
