@@ -191,6 +191,8 @@
         </label>
         <button class="primary" id="pdfBtn" type="button">Gerar PDF</button>
         <button id="csvBtn" type="button">Baixar CSV</button>
+        <button id="importCsvBtn" type="button">Importar CSV</button>
+        <input id="importCsvInput" type="file" accept=".csv,text/csv" hidden>
       </div>
       <div class="tablebox">
         <table>
@@ -953,6 +955,156 @@
     doc.save(`vistoria-lombadas-${stamp()}.pdf`);
     toast("PDF gerado com sucesso!");
   }
+
+  function normalizarCabecalhoCSV(v){
+    return String(v || "").replace(/^\uFEFF/, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  }
+
+  function parseCSV(texto){
+    const linhas = [];
+    let linha = [], campo = "", aspas = false;
+    for(let i=0;i<texto.length;i++){
+      const c = texto[i], prox = texto[i+1];
+      if(c === '"'){
+        if(aspas && prox === '"'){ campo += '"'; i++; }
+        else aspas = !aspas;
+      } else if((c === ";" || c === ",") && !aspas){
+        linha.push(campo); campo = "";
+        if(c === ";" ) linha._delimitador = ";";
+      } else if((c === "\n" || c === "\r") && !aspas){
+        if(c === "\r" && prox === "\n") i++;
+        linha.push(campo); campo = "";
+        if(linha.some(v => String(v).trim() !== "")) linhas.push(linha);
+        linha = [];
+      } else campo += c;
+    }
+    linha.push(campo);
+    if(linha.some(v => String(v).trim() !== "")) linhas.push(linha);
+    if(linhas.length < 2) throw new Error("O arquivo não contém linhas de dados.");
+    // Reinterpreta usando o delimitador predominante do cabeçalho.
+    const cab = texto.split(/\r?\n/,1)[0] || "";
+    const delimitador = (cab.match(/;/g) || []).length >= (cab.match(/,/g) || []).length ? ";" : ",";
+    if(delimitador === ",") return parseCSVComDelimitador(texto, ",");
+    return linhas;
+  }
+
+  function parseCSVComDelimitador(texto, delimitador){
+    const linhas=[]; let linha=[], campo="", aspas=false;
+    for(let i=0;i<texto.length;i++){
+      const c=texto[i], prox=texto[i+1];
+      if(c === '"'){
+        if(aspas && prox === '"'){campo+='"';i++;}
+        else aspas=!aspas;
+      } else if(c === delimitador && !aspas){linha.push(campo);campo="";}
+      else if((c === "\n" || c === "\r") && !aspas){
+        if(c === "\r" && prox === "\n") i++;
+        linha.push(campo);campo="";
+        if(linha.some(v=>String(v).trim()!=="")) linhas.push(linha);
+        linha=[];
+      } else campo+=c;
+    }
+    linha.push(campo);
+    if(linha.some(v=>String(v).trim()!=="")) linhas.push(linha);
+    return linhas;
+  }
+
+  function valorCSV(row, indices, nome){
+    const i = indices[normalizarCabecalhoCSV(nome)];
+    return i == null ? "" : String(row[i] == null ? "" : row[i]).trim();
+  }
+
+  function numeroCSV(v){
+    if(v === "") return null;
+    const n = Number(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function dataTimestampCSV(data, hora){
+    const m = String(data || "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(!m) return Date.now();
+    const h = String(hora || "").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    return new Date(Number(m[3]), Number(m[2])-1, Number(m[1]), h ? Number(h[1]) : 12, h ? Number(h[2]) : 0, h && h[3] ? Number(h[3]) : 0).getTime();
+  }
+
+  function importarCSV(texto){
+    const linhas = parseCSV(texto);
+    const cabecalhos = linhas[0].map(normalizarCabecalhoCSV);
+    const indices = {};
+    cabecalhos.forEach((h,i)=>{ if(h) indices[h]=i; });
+    const obrigatorios = ["id","data","bairro","logradouro"];
+    const faltantes = obrigatorios.filter(h=>indices[h] == null);
+    if(faltantes.length) throw new Error("CSV incompatível. Não encontrei as colunas: " + faltantes.join(", ") + ".");
+    const existentes = records.slice();
+    const chaves = new Set(existentes.map(r=>String(r.key || "")).filter(Boolean));
+    const assinaturas = new Set(existentes.map(r=>{
+      const c=r.coords||{};
+      return [r.num,r.data,r.hora,c.lat,c.lon,r.bairro,r.logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|");
+    }));
+    const novos = [];
+    let ignorados = 0;
+    for(let i=1;i<linhas.length;i++){
+      const row=linhas[i];
+      const num=valorCSV(row,indices,"ID");
+      if(!num){ignorados++;continue;}
+      const data=valorCSV(row,indices,"DATA");
+      const hora=valorCSV(row,indices,"Hora");
+      const lat=numeroCSV(valorCSV(row,indices,"Latitude"));
+      const lon=numeroCSV(valorCSV(row,indices,"Longitude"));
+      const coords=lat != null && lon != null ? {lat,lon} : null;
+      const bairro=valorCSV(row,indices,"Bairro");
+      const logradouro=valorCSV(row,indices,"Logradouro");
+      const assinatura=[num,data,hora,lat,lon,bairro,logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|");
+      const keyArquivo=valorCSV(row,indices,"Chave interna do registro");
+      if((keyArquivo && chaves.has(keyArquivo)) || assinaturas.has(assinatura)){
+        ignorados++;continue;
+      }
+      let key=keyArquivo || newKey();
+      if(chaves.has(key)) key=newKey();
+      const rec={
+        key, num, data, hora,
+        timestamp:dataTimestampCSV(data,hora),
+        bairro, logradouro,
+        tipo:valorCSV(row,indices,"Tipo de lombada"),
+        vert:valorCSV(row,indices,"Sinalização vertical"),
+        hor:valorCSV(row,indices,"Sinalização horizontal"),
+        altura:valorCSV(row,indices,"Altura (cm)"),
+        comprimento:valorCSV(row,indices,"Comprimento (m)"),
+        foto:valorCSV(row,indices,"Link / Foto"),
+        obs:valorCSV(row,indices,"Observações"),
+        coords,
+        mymapsId:valorCSV(row,indices,"ID My Maps"),
+        mymapsPointKey:valorCSV(row,indices,"Chave do ponto My Maps")
+      };
+      novos.push(rec);
+      chaves.add(key); assinaturas.add(assinatura);
+    }
+    if(!novos.length) return {adicionados:0,ignorados};
+    records=existentes.concat(novos);
+    if(!saveLocal()){
+      records=existentes;
+      throw new Error("Não foi possível gravar os dados. Nada foi importado; o armazenamento pode estar cheio.");
+    }
+    render();
+    return {adicionados:novos.length,ignorados};
+  }
+
+  $("importCsvBtn").addEventListener("click", () => $("importCsvInput").click());
+  $("importCsvInput").addEventListener("change", async (ev) => {
+    const file=ev.target.files && ev.target.files[0];
+    if(!file) return;
+    try{
+      const texto=await file.text();
+      const linhas=parseCSV(texto);
+      const total=Math.max(0,linhas.length-1);
+      if(!confirm("O arquivo contém aproximadamente "+total+" registro(s). A importação vai acrescentar os registros novos e manter os que já estão no aparelho. Registros identificados como duplicados serão ignorados. Continuar?")) return;
+      const resultado=importarCSV(texto);
+      toast("Importação concluída: "+resultado.adicionados+" adicionado(s), "+resultado.ignorados+" duplicado(s)/linha(s) ignorada(s).",7000);
+    }catch(err){
+      toast("Não foi possível importar o CSV: "+err.message,8000);
+    }finally{
+      ev.target.value="";
+    }
+  });
 
   $("csvBtn").addEventListener("click", () => {
     try{
