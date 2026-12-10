@@ -1264,11 +1264,11 @@
     if(!confirm("Unificar "+(origem.mymaps_id||origem.nome)+" com "+(destino.mymaps_id||destino.nome)+"? "+quantidade+" vistoria(s) vinculada(s) serão transferidas. O ponto de origem será removido. As vistorias e fotos serão preservadas."))return;
     const btn=$("mapMergeBtn");btn.disabled=true;
     try{
-      const {error:updateError}=await supabaseClient.from("lombadas").update({mymaps_id:destino.mymaps_id||destino.nome,mymaps_point_key:destino.point_key,latitude:destino.latitude,longitude:destino.longitude}).eq("mymaps_point_key",origem.point_key);
+      const {error:updateError}=await supabaseClient.from("lombadas").update({mymaps_id:destino.mymaps_id||destino.nome,mymaps_point_key:destino.point_key}).eq("mymaps_point_key",origem.point_key);
       if(updateError)throw updateError;
       const {error:deleteError}=await supabaseClient.from("map_points").delete().eq("point_key",origem.point_key);
       if(deleteError)throw deleteError;
-      records.forEach(r=>{if(r.mymapsPointKey===origem.point_key){r.mymapsPointKey=destino.point_key;r.mymapsId=destino.mymaps_id||destino.nome;r.coords={lat:Number(destino.latitude),lon:Number(destino.longitude)};}});
+      records.forEach(r=>{if(r.mymapsPointKey===origem.point_key){r.mymapsPointKey=destino.point_key;r.mymapsId=destino.mymaps_id||destino.nome;}});
       mapPoints=mapPoints.filter(p=>p.point_key!==origem.point_key);
       selecionarPontoMapa(destino);renderMapMarkers();
       toast("Pontos unificados. "+quantidade+" vistoria(s) transferida(s); nenhuma vistoria ou foto foi apagada.",8000);
