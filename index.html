@@ -192,7 +192,7 @@
   <div class="map-tabs"><button type="button" id="showListTab" class="active">Vistorias</button><button type="button" id="showMapTab">Mapa</button></div>
   <div id="mapView" hidden><div id="inspectionMap" aria-label="Mapa interativo das lombadas"></div><div class="map-side">
     <section class="card"><h2>Selecionar ponto</h2><p class="map-help">Toque em um marcador para selecionar uma lombada. Toque em um local vazio do mapa para criar um ponto novo.</p><div id="mapPointStatus" class="map-status">Nenhum ponto selecionado.</div><div class="btns" style="margin-top:10px"><button type="button" class="primary" id="mapPhotoBtn" disabled>📷 Registrar vistoria neste ponto</button><button type="button" id="mapNewBtn">Novo ponto</button></div></section>
-    <section class="card"><h2 id="mapEditorTitle">Dados do ponto</h2><form id="mapPointForm"><label>ID / identificação<input id="mapPointId" required maxlength="80"></label><label>Nome do ponto<input id="mapPointName" required maxlength="160"></label><label>Bairro<input id="mapPointBairro" maxlength="120"></label><label>Logradouro<input id="mapPointLog" maxlength="180"></label><div class="row2"><label>Latitude<input id="mapPointLat" type="number" step="any" required></label><label>Longitude<input id="mapPointLon" type="number" step="any" required></label></div><label>Referência<textarea id="mapPointRef" rows="2"></textarea></label><p id="mapPointError" class="note" hidden></p><div class="btns"><button class="primary" type="submit" id="mapPointSaveBtn">Salvar ponto</button><button type="button" id="mapPointDeleteBtn" class="danger" hidden>Excluir ponto</button></div></form></section>
+    <section class="card"><h2 id="mapEditorTitle">Dados do ponto</h2><form id="mapPointForm"><label>ID / identificação<input id="mapPointId" required maxlength="80"></label><label>Nome do ponto<input id="mapPointName" required maxlength="160"></label><label>Bairro<input id="mapPointBairro" maxlength="120"></label><label>Logradouro<input id="mapPointLog" maxlength="180"></label><div class="row2"><label>Latitude<input id="mapPointLat" type="number" step="any" required></label><label>Longitude<input id="mapPointLon" type="number" step="any" required></label></div><label>Referência<textarea id="mapPointRef" rows="2"></textarea></label><p id="mapPointError" class="note" hidden></p><div class="btns"><button class="primary" type="submit" id="mapPointSaveBtn">Salvar ponto</button><button type="button" id="mapPointDeleteBtn" class="danger" hidden>Excluir ponto</button></div><div id="mapMergeBox" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><label>Unificar este ponto com<select id="mapMergeTarget"><option value="">Selecione o ponto correto</option></select></label><button type="button" id="mapMergeBtn" class="danger" style="margin-top:8px">Unificar pontos e transferir vistorias</button><p class="hint">As vistorias vinculadas a este ponto serão transferidas para o ponto escolhido. Depois, este ponto duplicado será removido.</p></div></form></section>
   </div></div><div id="listView">
   <div class="grid">
     <section class="card" aria-labelledby="formTitle">
@@ -1182,6 +1182,13 @@
     $("mapPointLon").value=p? p.longitude:"";
     $("mapPointRef").value=p?(p.referencia||""):"";
     $("mapPointDeleteBtn").hidden=!p||activeRole!=="admin";
+    $("mapMergeBox").hidden=!p||activeRole!=="admin";
+    $("mapMergeTarget").innerHTML='<option value="">Selecione o ponto correto</option>';
+    if(p){
+      mapPoints.filter(x=>x.point_key!==p.point_key).sort((a,b)=>String(a.mymaps_id||a.nome).localeCompare(String(b.mymaps_id||b.nome),"pt-BR")).forEach(x=>{
+        const opt=document.createElement("option");opt.value=x.point_key;opt.textContent=(x.mymaps_id||"Sem ID")+" — "+(x.nome||"Ponto")+" ("+Number(x.latitude).toFixed(5)+", "+Number(x.longitude).toFixed(5)+")";$("mapMergeTarget").appendChild(opt);
+      });
+    }
     $("mapPhotoBtn").disabled=!p;
     $("mapPointError").hidden=true;
     if(p){
@@ -1248,6 +1255,26 @@
     }catch(error){err.textContent=error.message||"Não foi possível salvar o ponto.";err.hidden=false;}
     finally{btn.disabled=false;}
   }
+  async function unificarPontosMapa(){
+    if(activeRole!=="admin"||!selectedMapPoint)return;
+    const origem=selectedMapPoint;
+    const destino=mapPoints.find(p=>p.point_key===$("mapMergeTarget").value);
+    if(!destino){$("mapPointError").textContent="Escolha o ponto que será mantido."; $("mapPointError").hidden=false;return;}
+    const quantidade=records.filter(r=>r.mymapsPointKey===origem.point_key).length;
+    if(!confirm("Unificar "+(origem.mymaps_id||origem.nome)+" com "+(destino.mymaps_id||destino.nome)+"? "+quantidade+" vistoria(s) vinculada(s) serão transferidas. O ponto de origem será removido. As vistorias e fotos serão preservadas."))return;
+    const btn=$("mapMergeBtn");btn.disabled=true;
+    try{
+      const {error:updateError}=await supabaseClient.from("lombadas").update({mymaps_id:destino.mymaps_id||destino.nome,mymaps_point_key:destino.point_key,latitude:destino.latitude,longitude:destino.longitude}).eq("mymaps_point_key",origem.point_key);
+      if(updateError)throw updateError;
+      const {error:deleteError}=await supabaseClient.from("map_points").delete().eq("point_key",origem.point_key);
+      if(deleteError)throw deleteError;
+      records.forEach(r=>{if(r.mymapsPointKey===origem.point_key){r.mymapsPointKey=destino.point_key;r.mymapsId=destino.mymaps_id||destino.nome;r.coords={lat:Number(destino.latitude),lon:Number(destino.longitude)};}});
+      mapPoints=mapPoints.filter(p=>p.point_key!==origem.point_key);
+      selecionarPontoMapa(destino);renderMapMarkers();
+      toast("Pontos unificados. "+quantidade+" vistoria(s) transferida(s); nenhuma vistoria ou foto foi apagada.",8000);
+    }catch(error){$("mapPointError").textContent="Não foi possível unificar: "+(error.message||"erro desconhecido");$("mapPointError").hidden=false;}
+    finally{btn.disabled=false;}
+  }
   async function excluirPontoMapa(){
     if(activeRole!=="admin"||!selectedMapPoint)return;
     if(!confirm("Excluir este ponto do mapa? Os registros de vistoria não serão apagados."))return;
@@ -1265,6 +1292,7 @@
   $("showListTab").addEventListener("click",()=>mostrarAbaMapa(false));
   $("mapPointForm").addEventListener("submit",salvarPontoMapa);
   $("mapPointDeleteBtn").addEventListener("click",excluirPontoMapa);
+  $("mapMergeBtn").addEventListener("click",unificarPontosMapa);
   $("mapNewBtn").addEventListener("click",()=>{
     if(!leafletMap){mostrarAbaMapa(true);setTimeout(()=>{if(leafletMap){mapPlacementMode=true;$("inspectionMap").style.cursor="crosshair";$("mapPointStatus").textContent="Modo de criação ativo: clique no local desejado do mapa.";toast("Clique no mapa para posicionar o novo ponto.");}},180);return;}
     mapPlacementMode=true;
