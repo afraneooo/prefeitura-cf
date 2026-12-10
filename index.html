@@ -1107,26 +1107,19 @@
     renderMapMarkers();
   }
   async function reconciliarPontosDasVistorias(){
-    let vinculados=0, criados=0, falhas=0;
+    let vinculados=0, ambiguos=0, semCorrespondencia=0, falhas=0;
     for(const r of records){
       if(!r.coords || !Number.isFinite(Number(r.coords.lat)) || !Number.isFinite(Number(r.coords.lon))) continue;
       const exato=mapPoints.find(p=>r.mymapsPointKey && p.point_key===r.mymapsPointKey);
       if(exato) continue;
       const proximos=mapPoints.map(p=>({p,d:distanciaMetros(r.coords.lat,r.coords.lon,p.latitude,p.longitude)}))
         .filter(x=>x.d<=12).sort((a,b)=>a.d-b.d);
-      let ponto=proximos.length ? proximos[0].p : null;
+      if(proximos.length!==1){
+        if(proximos.length>1) ambiguos++; else semCorrespondencia++;
+        continue;
+      }
+      const ponto=proximos[0].p;
       try{
-        if(!ponto){
-          const point_key="manual:"+crypto.randomUUID();
-          const id=String(r.mymapsId||r.num||"Ponto novo").trim();
-          const payload={point_key,mymaps_id:id,nome:"Ondulação Transversal "+id,
-            latitude:Number(r.coords.lat),longitude:Number(r.coords.lon),
-            bairro:r.bairro||null,logradouro:r.logradouro||null,
-            origem:"vistoria_importada",created_by:activeUserId,updated_by:activeUserId};
-          const {data,error}=await supabaseClient.from("map_points").insert(payload).select("*").single();
-          if(error) throw error;
-          ponto=data; mapPoints.push(ponto); criados++;
-        }
         const {error}=await supabaseClient.from("lombadas").update({
           mymaps_id:ponto.mymaps_id||r.mymapsId||r.num,
           mymaps_point_key:ponto.point_key
@@ -1139,7 +1132,7 @@
         falhas++; console.error("Falha ao vincular vistoria ao mapa:",r.num,error);
       }
     }
-    if(criados||falhas) toast("Mapa sincronizado: "+criados+" ponto(s) novo(s) criado(s), "+vinculados+" vistoria(s) vinculada(s)"+(falhas?", "+falhas+" falha(s)":"")+".",9000);
+    if(vinculados||ambiguos||falhas) toast("Vínculos do mapa: "+vinculados+" associados; "+ambiguos+" casos ambíguos; "+semCorrespondencia+" sem ponto correspondente"+(falhas?"; "+falhas+" falha(s)":"")+". Nenhum ponto foi criado automaticamente.",10000);
   }
   function initInspectionMap(){
     if(leafletMap) return;
