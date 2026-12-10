@@ -1165,7 +1165,22 @@
       }).addTo(leafletMap);
       const label=(p.mymaps_id||p.nome||"Ponto")+(rec?" · vistoriada":" · sem vistoria");
       marker.bindTooltip(label);
-      marker.bindPopup("<b>"+escapeMapHtml(p.mymaps_id||p.nome)+"</b><br>"+escapeMapHtml(p.logradouro||"Endereço não informado")+(rec?"<br>Vistoria registrada":"<br>Sem vistoria"));
+      const registrosDoPonto=records.filter(r=>r.mymapsPointKey===p.point_key);
+      const ultimoRegistro=registrosDoPonto.sort((a,b)=>(Number(b.timestamp)||0)-(Number(a.timestamp)||0))[0]||rec;
+      const popupConteudo="<b>"+escapeMapHtml(p.mymaps_id||p.nome)+"</b><br>"+escapeMapHtml(p.logradouro||"Endereço não informado")+(ultimoRegistro
+        ?"<br>Última vistoria: "+escapeMapHtml(ultimoRegistro.data||"Data não informada")+" · "+escapeMapHtml(ultimoRegistro.hora||"")
+          +"<br><button type='button' class='map-last-inspection' data-record-key='"+escapeMapHtml(ultimoRegistro.key)+"' style='margin-top:7px;padding:6px 9px;cursor:pointer'>Abrir última vistoria</button>"
+        :"<br>Sem vistoria vinculada");
+      marker.bindPopup(popupConteudo);
+      marker.on("popupopen",(ev)=>{
+        const btn=ev.popup.getElement()?.querySelector(".map-last-inspection");
+        if(btn)btn.addEventListener("click",()=>{
+          const key=btn.getAttribute("data-record-key");
+          marker.closePopup();
+          mostrarAbaMapa(false);
+          setTimeout(()=>startEdit(key),80);
+        });
+      });
       marker.on("click",()=>{
         if(mapMergeMode){
           if(p.point_key===selectedMapPoint?.point_key){toast("Escolha outro ponto como destino.");return;}
