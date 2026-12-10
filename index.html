@@ -1228,9 +1228,11 @@
       .sort((a,b)=>a.d-b.d);
     if(!proximos.length)return null;
     const setor=String(proximos[0].p.mymaps_id).match(/^(\\d+)_\\d+$/)[1];
+    const prefix=setor+"_";
     const numeros=mapPoints.map(p=>{
-      const m=String(p.mymaps_id||"").match(new RegExp("^"+setor+"_(\\\\d+)$"));
-      return m?Number(m[1]):0;
+      const id=String(p.mymaps_id||"");
+      const sufixo=id.startsWith(prefix)?id.slice(prefix.length):"";
+      return /^\\d+$/.test(sufixo)?Number(sufixo):0;
     });
     const proximo=Math.max(0,...numeros)+1;
     return setor+"_"+String(proximo).padStart(2,"0");
