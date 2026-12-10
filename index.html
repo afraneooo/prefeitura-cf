@@ -192,7 +192,7 @@
   <div class="map-tabs"><button type="button" id="showListTab" class="active">Vistorias</button><button type="button" id="showMapTab">Mapa</button></div>
   <div id="mapView" hidden><div id="inspectionMap" aria-label="Mapa interativo das lombadas"></div><div class="map-side">
     <section class="card"><h2>Selecionar ponto</h2><p class="map-help">Toque em um marcador para selecionar uma lombada. Toque em um local vazio do mapa para criar um ponto novo.</p><div id="mapPointStatus" class="map-status">Nenhum ponto selecionado.</div><div class="btns" style="margin-top:10px"><button type="button" class="primary" id="mapPhotoBtn" disabled>📷 Registrar vistoria neste ponto</button><button type="button" id="mapNewBtn">Novo ponto</button></div></section>
-    <section class="card"><h2 id="mapEditorTitle">Dados do ponto</h2><form id="mapPointForm"><label>ID / identificação<input id="mapPointId" required maxlength="80"></label><label>Nome do ponto<input id="mapPointName" required maxlength="160"></label><label>Bairro<input id="mapPointBairro" maxlength="120"></label><label>Logradouro<input id="mapPointLog" maxlength="180"></label><div class="row2"><label>Latitude<input id="mapPointLat" type="number" step="any" required></label><label>Longitude<input id="mapPointLon" type="number" step="any" required></label></div><label>Referência<textarea id="mapPointRef" rows="2"></textarea></label><p id="mapPointError" class="note" hidden></p><div class="btns"><button class="primary" type="submit" id="mapPointSaveBtn">Salvar ponto</button><button type="button" id="mapPointDeleteBtn" class="danger" hidden>Excluir ponto</button></div><div id="mapMergeBox" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><button type="button" id="mapMergeBtn">Escolher ponto de destino no mapa</button><button type="button" id="mapMergeCancelBtn" hidden>Cancelar associação</button><p id="mapMergeHint" class="hint">Selecione o ponto duplicado e depois clique neste botão. Em seguida, clique no marcador que deseja manter no mapa.</p></div></form></section>
+    <section class="card"><h2 id="mapEditorTitle">Dados do ponto</h2><form id="mapPointForm"><label>ID / identificação<input id="mapPointId" required maxlength="80"><small class="hint">Sugestão automática pelo setor do ponto mais próximo. Você pode editar antes de salvar.</small></label><label>Nome do ponto<input id="mapPointName" required maxlength="160"></label><label>Bairro<input id="mapPointBairro" maxlength="120"></label><label>Logradouro<input id="mapPointLog" maxlength="180"></label><div class="row2"><label>Latitude<input id="mapPointLat" type="number" step="any" required></label><label>Longitude<input id="mapPointLon" type="number" step="any" required></label></div><label>Referência<textarea id="mapPointRef" rows="2"></textarea></label><p id="mapPointError" class="note" hidden></p><div class="btns"><button class="primary" type="submit" id="mapPointSaveBtn">Salvar ponto</button><button type="button" id="mapPointDeleteBtn" class="danger" hidden>Excluir ponto</button></div><div id="mapMergeBox" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><button type="button" id="mapMergeBtn">Escolher ponto de destino no mapa</button><button type="button" id="mapMergeCancelBtn" hidden>Cancelar associação</button><p id="mapMergeHint" class="hint">Selecione o ponto duplicado e depois clique neste botão. Em seguida, clique no marcador que deseja manter no mapa.</p></div></form></section>
   </div></div><div id="listView">
   <div class="grid">
     <section class="card" aria-labelledby="formTitle">
@@ -1222,6 +1222,19 @@
       $("mymapsMatchText").textContent="✓ Ponto selecionado no mapa: "+(p.mymaps_id||p.nome);
     }
   }
+  function sugerirIdPontoMapa(lat,lon){
+    const proximos=mapPoints.map(p=>({p,d:distanciaMetros(lat,lon,Number(p.latitude),Number(p.longitude))}))
+      .filter(x=>x.d<=300 && /^(\\d+)_\\d+$/.test(String(x.p.mymaps_id||"")))
+      .sort((a,b)=>a.d-b.d);
+    if(!proximos.length)return null;
+    const setor=String(proximos[0].p.mymaps_id).match(/^(\\d+)_\\d+$/)[1];
+    const numeros=mapPoints.map(p=>{
+      const m=String(p.mymaps_id||"").match(new RegExp("^"+setor+"_(\\\\d+)$"));
+      return m?Number(m[1]):0;
+    });
+    const proximo=Math.max(0,...numeros)+1;
+    return setor+"_"+String(proximo).padStart(2,"0");
+  }
   function novoPontoMapa(lat,lon){
     mapPlacementMode=false;
     if($("inspectionMap")) $("inspectionMap").style.cursor="";
@@ -1229,8 +1242,12 @@
     preencherEditorMapa(null);
     $("mapPointLat").value=Number(lat).toFixed(7);
     $("mapPointLon").value=Number(lon).toFixed(7);
-    $("mapPointName").value="Nova lombada";
-    $("mapPointStatus").textContent="Novo ponto no local escolhido. Informe a identificação e salve.";
+    mapSuggestedId=sugerirIdPontoMapa(lat,lon)||"";
+    $("mapPointId").value=mapSuggestedId;
+    $("mapPointName").value=mapSuggestedId?"Ondulação Transversal "+mapSuggestedId:"";
+    $("mapPointStatus").textContent=mapSuggestedId
+      ?"Identificação sugerida: "+mapSuggestedId+". Confira os dados e salve."
+      :"Não encontrei um setor próximo para sugerir o código. Informe a identificação manualmente.";
     $("mapPointId").focus();
   }
   async function salvarPontoMapa(ev){
@@ -1240,6 +1257,9 @@
     if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){err.textContent="Coordenadas inválidas.";err.hidden=false;return;}
     const id=$("mapPointId").value.trim(),nome=$("mapPointName").value.trim();
     if(!id||!nome){err.textContent="Informe a identificação e o nome do ponto.";err.hidden=false;return;}
+    if(mapPointIsNew && mapPoints.some(p=>String(p.mymaps_id||"").toLowerCase()===id.toLowerCase())){
+      err.textContent="Essa identificação já está em uso. Confira o código sugerido ou escolha outro.";err.hidden=false;return;
+    }
     const payload={mymaps_id:id,nome,latitude:lat,longitude:lon,bairro:$("mapPointBairro").value.trim()||null,logradouro:$("mapPointLog").value.trim()||null,referencia:$("mapPointRef").value.trim()||null,updated_by:activeUserId,updated_at:new Date().toISOString()};
     const btn=$("mapPointSaveBtn");btn.disabled=true;
     try{
@@ -1563,6 +1583,7 @@
   let mapPointIsNew = false;
   let mapPlacementMode = false;
   let mapMergeMode = false;
+  let mapSuggestedId = "";
 
   function showLogin(message){
     $("appShell").hidden = true;
