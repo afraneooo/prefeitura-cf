@@ -1103,7 +1103,43 @@
     const {data,error}=await supabaseClient.from("map_points").select("*").order("mymaps_id");
     if(error) throw error;
     mapPoints=data||[];
+    await reconciliarPontosDasVistorias();
     renderMapMarkers();
+  }
+  async function reconciliarPontosDasVistorias(){
+    let vinculados=0, criados=0, falhas=0;
+    for(const r of records){
+      if(!r.coords || !Number.isFinite(Number(r.coords.lat)) || !Number.isFinite(Number(r.coords.lon))) continue;
+      const exato=mapPoints.find(p=>r.mymapsPointKey && p.point_key===r.mymapsPointKey);
+      if(exato) continue;
+      const proximos=mapPoints.map(p=>({p,d:distanciaMetros(r.coords.lat,r.coords.lon,p.latitude,p.longitude)}))
+        .filter(x=>x.d<=12).sort((a,b)=>a.d-b.d);
+      let ponto=proximos.length ? proximos[0].p : null;
+      try{
+        if(!ponto){
+          const point_key="manual:"+crypto.randomUUID();
+          const id=String(r.mymapsId||r.num||"Ponto novo").trim();
+          const payload={point_key,mymaps_id:id,nome:"Ondulação Transversal "+id,
+            latitude:Number(r.coords.lat),longitude:Number(r.coords.lon),
+            bairro:r.bairro||null,logradouro:r.logradouro||null,
+            origem:"vistoria_importada",created_by:activeUserId,updated_by:activeUserId};
+          const {data,error}=await supabaseClient.from("map_points").insert(payload).select("*").single();
+          if(error) throw error;
+          ponto=data; mapPoints.push(ponto); criados++;
+        }
+        const {error}=await supabaseClient.from("lombadas").update({
+          mymaps_id:ponto.mymaps_id||r.mymapsId||r.num,
+          mymaps_point_key:ponto.point_key
+        }).eq("id",r.key);
+        if(error) throw error;
+        r.mymapsId=ponto.mymaps_id||r.mymapsId||r.num;
+        r.mymapsPointKey=ponto.point_key;
+        vinculados++;
+      }catch(error){
+        falhas++; console.error("Falha ao vincular vistoria ao mapa:",r.num,error);
+      }
+    }
+    if(criados||falhas) toast("Mapa sincronizado: "+criados+" ponto(s) novo(s) criado(s), "+vinculados+" vistoria(s) vinculada(s)"+(falhas?", "+falhas+" falha(s)":"")+".",9000);
   }
   function initInspectionMap(){
     if(leafletMap) return;
@@ -1116,8 +1152,11 @@
     setTimeout(()=>leafletMap.invalidateSize(),150);
   }
   function registroDoPonto(p){
-    return records.find(r=>r.mymapsPointKey===p.point_key ||
-      (r.coords && distanciaMetros(r.coords.lat,r.coords.lon,p.latitude,p.longitude)<=12));
+    const exato=records.find(r=>r.mymapsPointKey===p.point_key);
+    if(exato) return exato;
+    const candidatos=records.filter(r=>!r.mymapsPointKey && r.coords &&
+      distanciaMetros(r.coords.lat,r.coords.lon,p.latitude,p.longitude)<=12);
+    return candidatos.length===1 ? candidatos[0] : null;
   }
   function renderMapMarkers(){
     if(!leafletMap) return;
@@ -1620,7 +1659,7 @@
     setStatus("", "Conectando ao banco de dados…");
     try{
       await carregarRegistrosCloud();
-      try{ await carregarPontosMapa(); }catch(mapError){ console.error("Falha ao carregar pontos do mapa:",mapError); toast("Os registros carregaram, mas não foi possível carregar os pontos do mapa.",7000); }
+      try{ await carregarPontosMapa(); }catch(mapError){ console.error("Falha ao carregar pontos do mapa:",mapError); toast("Os registros carregaram, mas os pontos do mapa falharam: "+(mapError.message||"erro desconhecido"),10000); }
       setStatus("cloud", records.length ? records.length + " registro(s) sincronizados" : "Conectado · nenhum registro cadastrado");
     }catch(error){
       setStatus("warn", "Sem conexão com o banco · cache local");
