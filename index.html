@@ -205,7 +205,7 @@
     }
 
   
-    .admin-users-layout{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px}
+    .admin-users-layout{display:grid;grid-template-columns:1fr;gap:16px;align-items:start;margin-bottom:16px}
     .admin-create-card,.admin-list-card{min-width:0}
     .admin-section-head{display:flex;gap:12px;align-items:center;margin-bottom:22px}
     .admin-icon{width:42px;height:42px;flex:0 0 42px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:25px;font-weight:500}
@@ -233,19 +233,55 @@
       <div class="auth-brand-foot">PREFEITURA DE CABO FRIO</div>
     </aside>
     <div class="auth-card">
-      <div class="auth-card-head"><span class="auth-eyebrow">ÁREA RESTRITA</span><h2>Acessar o sistema</h2><p>Entre com os dados da sua conta institucional.</p></div>
+      <div class="auth-card-head"><span class="auth-eyebrow">ÁREA RESTRITA</span><h2>Acessar o sistema</h2><p>Entre com o e-mail e a senha cadastrados por você.</p></div>
       <form id="loginForm" novalidate>
-        <label>E-mail institucional
-          <input id="loginEmail" type="email" autocomplete="username" required placeholder="seu.email@exemplo.com">
+        <label>E-mail
+          <input id="loginEmail" type="email" autocomplete="username" required placeholder="seu.email@gmail.com">
         </label>
         <label>Senha
           <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
         </label>
         <p id="loginError" class="auth-error" role="alert" hidden></p>
+        <p id="loginNotice" class="auth-success" role="status" hidden></p>
         <button class="primary auth-submit" id="loginBtn" type="submit">Entrar no sistema <span aria-hidden="true">→</span></button>
       </form>
-      <button type="button" class="auth-link" id="forgotPasswordBtn">Primeiro acesso ou esqueceu a senha?</button>
+      <button type="button" class="auth-link" id="requestAccessBtn">Ainda não tenho acesso? Solicitar cadastro</button>
+      <button type="button" class="auth-link" id="forgotPasswordBtn">Esqueci minha senha</button>
       <div class="auth-security"><span aria-hidden="true">●</span> Acesso exclusivo para usuários autorizados pela administração.</div>
+    </div>
+  </div>
+</section>
+<section class="auth-screen" id="registerScreen" hidden>
+  <div class="auth-layout auth-layout-single">
+    <aside class="auth-brand">
+      <div class="auth-brand-mark">CF</div><p class="auth-kicker">SEMMURB · MOBILIDADE URBANA</p>
+      <h1>Solicitar<br>acesso</h1>
+      <p>Preencha seus dados e crie sua própria senha. A administração precisa aprovar sua solicitação antes de liberar o sistema.</p>
+      <div class="auth-brand-foot">PREFEITURA DE CABO FRIO</div>
+    </aside>
+    <div class="auth-card">
+      <div class="auth-card-head"><span class="auth-eyebrow">NOVO CADASTRO</span><h2>Solicitação de acesso</h2><p>Use um e-mail que você consiga acessar. Nenhum e-mail será enviado nesta etapa.</p></div>
+      <form id="registerForm" novalidate>
+        <label>Nome completo
+          <input id="registerName" type="text" maxlength="120" autocomplete="name" required placeholder="Seu nome completo">
+        </label>
+        <label>Matrícula <span class="hint">(opcional)</span>
+          <input id="registerMatricula" type="text" maxlength="40" autocomplete="off" placeholder="Número da matrícula">
+        </label>
+        <label>E-mail
+          <input id="registerEmail" type="email" autocomplete="email" required placeholder="seu.email@gmail.com">
+        </label>
+        <label>Crie uma senha
+          <input id="registerPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Mínimo de 8 caracteres">
+        </label>
+        <label>Confirme sua senha
+          <input id="registerPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required placeholder="Digite novamente">
+        </label>
+        <p id="registerError" class="auth-error" role="alert" hidden></p>
+        <button class="primary auth-submit" id="registerBtn" type="submit">Enviar solicitação <span aria-hidden="true">→</span></button>
+      </form>
+      <button type="button" class="auth-link" id="backToLoginFromRegister">← Voltar para o login</button>
+      <div class="auth-security"><span aria-hidden="true">●</span> A conta permanecerá bloqueada até a aprovação de um administrador.</div>
     </div>
   </div>
 </section>
@@ -298,29 +334,18 @@
   </header>
 
   <div id="adminView" class="app-view" hidden>
-  <div class="admin-users-layout">
-    <section class="card admin-create-card" id="usersCard">
-      <div class="admin-section-head"><span class="admin-icon">＋</span><div><span class="auth-eyebrow">CONTAS E PERMISSÕES</span><h2>Novo usuário</h2><p>Cadastre um servidor e envie o convite para criar a senha.</p></div></div>
-      <form id="userInviteForm">
-        <label>Nome completo<input id="userNome" maxlength="120" required autocomplete="name" placeholder="Nome do servidor"></label>
-        <label>Matrícula <span class="hint">(opcional)</span><input id="userMatricula" maxlength="40" autocomplete="off" placeholder="Número da matrícula"></label>
-        <label>E-mail institucional<input id="userEmail" type="email" required autocomplete="email" placeholder="servidor@cabofrio.rj.gov.br"></label>
-        <label>Tipo de acesso<select id="userRole"><option value="fiscal">Fiscal</option><option value="admin">Administrador</option></select></label>
-        <p class="hint">O usuário receberá um e-mail com um link seguro para definir a própria senha. A conta só terá acesso após estar ativa.</p>
-        <p id="userInviteError" class="note" style="color:var(--bad);margin:0" hidden></p>
-        <button class="primary" id="userInviteBtn" type="submit">Criar usuário e enviar convite <span aria-hidden="true">→</span></button>
-      </form>
-    </section>
-    <section class="card admin-list-card">
-      <div class="admin-list-head"><div><span class="auth-eyebrow">ACESSO AO SISTEMA</span><h2>Usuários cadastrados</h2><p>Consulte os perfis e a situação de cada conta.</p></div><div class="btns"><button id="backToInspectionBtn" type="button" class="small">Voltar às vistorias</button><button id="userRefreshBtn" type="button" class="small">Atualizar</button></div></div>
-      <div class="tablebox">
-        <table style="min-width:620px">
-          <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
-          <tbody id="userRows"><tr><td colspan="6">Carregando usuários…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-  </div>
+  <section class="card admin-list-card">
+    <div class="admin-list-head">
+      <div><span class="auth-eyebrow">CONTAS E PERMISSÕES</span><h2>Solicitações e usuários</h2><p>Confira os cadastros. Somente usuários aprovados podem acessar os dados e as vistorias.</p></div>
+      <div class="btns"><button id="backToInspectionBtn" type="button" class="small">Voltar às vistorias</button><button id="userRefreshBtn" type="button" class="small">Atualizar</button></div>
+    </div>
+    <div class="tablebox">
+      <table style="min-width:780px">
+        <thead><tr><th>Nome</th><th>Matrícula</th><th>E-mail</th><th>Perfil</th><th>Status</th><th>Ações</th></tr></thead>
+        <tbody id="userRows"><tr><td colspan="6">Carregando usuários…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
   <section class="card" id="legacyPhotoImportCard" style="margin-top:16px">
     <h2>Recuperar fotos antigas do Google Drive</h2>
     <p class="note">Selecione as imagens JPG extraídas do ZIP. O sistema compara o horário gravado no nome do arquivo com o horário de cada vistoria. Somente correspondências seguras serão vinculadas; os links originais do Drive serão preservados.</p>
@@ -333,9 +358,7 @@
     </div>
     <p id="legacyPhotosStatus" class="note" aria-live="polite"></p>
   </section>
-  </div>
-
-  <div id="inspectionView" class="app-view">
+<div id="inspectionView" class="app-view">
   <div class="strip" id="strip"></div>
 
   <div class="map-tabs"><button type="button" id="showListTab" class="active">Vistorias</button><button type="button" id="showMapTab">Mapa</button></div>
@@ -1940,10 +1963,77 @@
   function showLogin(message){
     $("appShell").hidden = true;
     $("authScreen").hidden = false;
+    $("registerScreen").hidden = true;
+    $("recoveryScreen").hidden = true;
+    $("setPasswordScreen").hidden = true;
     $("loginPassword").value = "";
     $("loginError").textContent = message || "";
     $("loginError").hidden = !message;
   }
+
+  $("requestAccessBtn").addEventListener("click", () => {
+    $("authScreen").hidden = true;
+    $("registerScreen").hidden = false;
+    $("registerError").hidden = true;
+    $("registerName").focus();
+  });
+  $("backToLoginFromRegister").addEventListener("click", () => {
+    $("registerScreen").hidden = true;
+    $("authScreen").hidden = false;
+    $("registerForm").reset();
+  });
+
+  $("registerForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = $("registerName").value.trim();
+    const email = $("registerEmail").value.trim().toLowerCase();
+    const password = $("registerPassword").value;
+    const confirmation = $("registerPasswordConfirm").value;
+    const errorBox = $("registerError");
+    const button = $("registerBtn");
+    errorBox.hidden = true;
+    if(password.length < 8){
+      errorBox.textContent = "A senha precisa ter pelo menos 8 caracteres.";
+      errorBox.hidden = false;
+      return;
+    }
+    if(password !== confirmation){
+      errorBox.textContent = "As senhas não coincidem.";
+      errorBox.hidden = false;
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Enviando solicitação…";
+    try{
+      const {data,error} = await supabaseClient.functions.invoke("solicitar-acesso", {
+        body:{
+          nome:name,
+          matricula:$("registerMatricula").value.trim(),
+          email,
+          password
+        }
+      });
+      if(error){
+        let detail = error.message || "Não foi possível enviar sua solicitação.";
+        try{const context=error.context;if(context&&typeof context.json==="function"){const body=await context.json();if(body.error)detail=body.error;}}catch(e){}
+        throw new Error(detail);
+      }
+      if(data&&data.error)throw new Error(data.error);
+      $("registerForm").reset();
+      $("registerScreen").hidden = true;
+      $("authScreen").hidden = false;
+      $("loginNotice").textContent = "Solicitação recebida! Seu cadastro ficará aguardando a aprovação de um administrador. Você poderá entrar com o e-mail e a senha escolhidos assim que o acesso for liberado.";
+      $("loginNotice").hidden = false;
+      $("loginError").hidden = true;
+      $("loginEmail").value = email;
+    }catch(error){
+      errorBox.textContent = error.message || "Não foi possível enviar sua solicitação. Tente novamente.";
+      errorBox.hidden = false;
+    }finally{
+      button.disabled = false;
+      button.innerHTML = 'Enviar solicitação <span aria-hidden="true">→</span>';
+    }
+  });
 
   async function gerenciarUsuarios(action, payload = {}) {
     const { data, error } = await supabaseClient.functions.invoke("gerenciar-usuarios", {
@@ -1962,7 +2052,9 @@
     const tbody = $("userRows");
     tbody.textContent = "";
     const loading = document.createElement("tr");
-    loading.appendChild(mk("td", "", "Carregando usuários…"));
+    const loadingCell = mk("td", "", "Carregando usuários…");
+    loadingCell.colSpan = 6;
+    loading.appendChild(loadingCell);
     tbody.appendChild(loading);
     try {
       const result = await gerenciarUsuarios("list");
@@ -1973,65 +2065,60 @@
         tr.appendChild(mk("td", "", user.matricula || "—"));
         tr.appendChild(mk("td", "", user.email || "—"));
         tr.appendChild(mk("td", "", user.role === "admin" ? "Administrador" : "Fiscal"));
-        tr.appendChild(mk("td", "", user.ativo ? "Ativo" : "Inativo"));
+        const status = user.status || (user.ativo ? "active" : "pending");
+        const statusLabel = status === "active" ? "Ativo" : status === "blocked" ? "Bloqueado" : "Aguardando aprovação";
+        tr.appendChild(mk("td", "", statusLabel));
         const actions = mk("td");
-        const deleteButton = mk("button", "small danger", "Excluir");
-        deleteButton.type = "button";
-        deleteButton.disabled = user.id === activeUserId;
-        deleteButton.title = user.id === activeUserId ? "Não é permitido excluir sua própria conta" : "Excluir usuário";
-        deleteButton.addEventListener("click", async () => {
-          const label = user.nome || user.email || "este usuário";
-          if(!confirm("Tem certeza de que deseja excluir " + label + "? Esta ação não poderá ser desfeita. Usuários com vistorias ou histórico vinculados não poderão ser excluídos para preservar a auditoria.")) return;
-          deleteButton.disabled = true;
-          deleteButton.textContent = "Excluindo…";
-          try {
-            const result = await gerenciarUsuarios("delete", { user_id: user.id });
-            toast(result.message || "Usuário excluído.");
-            await carregarUsuarios();
-          } catch(error) {
-            toast(error.message || "Não foi possível excluir o usuário.", 9000);
-            deleteButton.disabled = false;
-            deleteButton.textContent = "Excluir";
-          }
-        });
-        actions.appendChild(deleteButton);
+        const addAction = (label, action, payload, css = "small") => {
+          const button = mk("button", css, label);
+          button.type = "button";
+          button.disabled = user.id === activeUserId && action === "set_status";
+          button.addEventListener("click", async () => {
+            if(action === "reject" && !confirm("Rejeitar e excluir a solicitação de " + (user.nome || user.email) + "?")) return;
+            if(action === "set_status" && payload.status === "blocked" && !confirm("Bloquear o acesso de " + (user.nome || user.email) + "?")) return;
+            button.disabled = true;
+            button.textContent = "Aguarde…";
+            try {
+              const response = await gerenciarUsuarios(action, {user_id:user.id, ...payload});
+              toast(response.message || "Alteração concluída.");
+              await carregarUsuarios();
+            } catch(error) {
+              toast(error.message || "Não foi possível concluir a ação.", 9000);
+              button.disabled = false;
+              button.textContent = label;
+            }
+          });
+          actions.appendChild(button);
+        };
+        if(status === "pending") {
+          addAction("Aprovar", "approve", {}, "small primary");
+          addAction("Rejeitar", "reject", {}, "small danger");
+        } else if(status === "active") {
+          addAction("Bloquear", "set_status", {status:"blocked"}, "small danger");
+        } else {
+          addAction("Reativar", "set_status", {status:"active"}, "small primary");
+          addAction("Excluir", "delete", {}, "small danger");
+        }
         tr.appendChild(actions);
         tbody.appendChild(tr);
       });
       if(!result.users || !result.users.length){
-        const tr = document.createElement("tr"); tr.appendChild(mk("td","","Nenhum usuário cadastrado.")); tbody.appendChild(tr);
+        const tr = document.createElement("tr");
+        const cell = mk("td","","Nenhum usuário cadastrado.");
+        cell.colSpan = 6;
+        tr.appendChild(cell);
+        tbody.appendChild(tr);
       }
     } catch(error) {
       tbody.textContent = "";
-      const tr = document.createElement("tr"); const cell = mk("td","", "Erro ao carregar usuários: " + error.message); cell.colSpan = 6; tr.appendChild(cell); tbody.appendChild(tr);
+      const tr = document.createElement("tr");
+      const cell = mk("td","", "Erro ao carregar usuários: " + error.message);
+      cell.colSpan = 6;
+      tr.appendChild(cell);
+      tbody.appendChild(tr);
     }
   }
 
-  $("userInviteForm").addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = $("userInviteBtn");
-    const errorBox = $("userInviteError");
-    errorBox.hidden = true;
-    button.disabled = true;
-    button.textContent = "Enviando convite…";
-    try {
-      const result = await gerenciarUsuarios("invite", {
-        nome: $("userNome").value.trim(),
-        matricula: $("userMatricula").value.trim(),
-        email: $("userEmail").value.trim(),
-        role: $("userRole").value
-      });
-      $("userInviteForm").reset();
-      toast(result.message || "Convite enviado.");
-      await carregarUsuarios();
-    } catch(error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-    } finally {
-      button.disabled = false;
-      button.textContent = "Enviar convite";
-    }
-  });
   $("userRefreshBtn").addEventListener("click", carregarUsuarios);
   $("adminNavBtn").addEventListener("click", () => {
     if(activeRole !== "admin") return;
@@ -2056,11 +2143,16 @@
     if(sessionStartedFor === session.user.id){ return; }
     sessionStartedFor = session.user.id;
     const {data:profile,error} = await supabaseClient
-      .from("profiles").select("nome,matricula,role,ativo").eq("id",session.user.id).maybeSingle();
+      .from("profiles").select("nome,matricula,role,ativo,status").eq("id",session.user.id).maybeSingle();
     if(error || !profile || profile.ativo !== true || !["admin","fiscal"].includes(profile.role)){
       sessionStartedFor = null;
       await supabaseClient.auth.signOut();
-      showLogin("Seu usuário não possui um perfil ativo no sistema. Solicite à administração a liberação do acesso.");
+      const message = profile && profile.status === "pending"
+        ? "Sua solicitação foi recebida e aguarda aprovação de um administrador."
+        : profile && profile.status === "blocked"
+          ? "Seu acesso está bloqueado. Entre em contato com um administrador."
+          : "Seu usuário não possui um perfil ativo no sistema. Solicite à administração a liberação do acesso.";
+      showLogin(message);
       return;
     }
     activeUserId = session.user.id;
@@ -2093,6 +2185,7 @@
   });
 
   $("forgotPasswordBtn").addEventListener("click", () => {
+    $("loginNotice").hidden = true;
     $("recoveryEmail").value = $("loginEmail").value.trim();
     $("recoveryMessage").hidden = true;
     $("authScreen").hidden = true;
