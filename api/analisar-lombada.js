@@ -71,7 +71,7 @@ export default async function handler(req, res) {
 
   try {
     const authorization = req.headers.authorization || "";
-    const tokenMatch = authorization.match(/^Bearer\\s+(.+)$/i);
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
     if (!tokenMatch) return res.status(401).json({ error: "Autenticação necessária.", code: "AUTH_REQUIRED" });
 
     const authResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
