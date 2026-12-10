@@ -1156,7 +1156,13 @@
     const existente=registroDoPonto(p);
     if(existente){
       startEdit(existente.key);
-      $("mymapsMatchText").textContent="✓ Ponto selecionado no mapa: "+(p.mymaps_id||p.nome);
+      coordsAtual={lat:p.latitude,lon:p.longitude};
+      pontoMyMapsAtual={id:p.mymaps_id||p.nome,lat:p.latitude,lon:p.longitude,key:p.point_key};
+      $("f-num").value=p.mymaps_id||p.nome||existente.num||"";
+      if(p.bairro)$("f-bairro").value=p.bairro;
+      if(p.logradouro)$("f-log").value=p.logradouro;
+      atualizarLinkMapa(p.latitude,p.longitude,p.mymaps_id);
+      $("mymapsMatchText").textContent="✓ Ponto selecionado no mapa: "+(p.mymaps_id||p.nome)+" · registro existente";
     }else{
       resetForm();
       $("f-num").value=p.mymaps_id||p.nome||"";
