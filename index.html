@@ -984,11 +984,17 @@
     horaAtual = formatarHoraAtual(instanteFoto);
     dataAtual = formatarData(instanteFoto);
     atualizarHoraInfo(`${dataAtual} ${horaAtual}`);
-    pontoMyMapsAtual = null;
+    const pontoSelecionadoMapa = selectedMapPoint;
+    if(!pontoSelecionadoMapa){pontoMyMapsAtual=null;coordsAtual=null;}
     $("mymapsMatchText").textContent = "";
-    toast(`Hora ${horaAtual} gravada. Obtendo GPS e procurando no My Maps...`, 7000);
+    toast(pontoSelecionadoMapa ? `Foto vinculada ao ponto ${pontoSelecionadoMapa.mymaps_id||pontoSelecionadoMapa.nome}.` : `Hora ${horaAtual} gravada. Obtendo GPS e procurando no My Maps...`,7000);
 
     const gpsTask = new Promise((resolve) => {
+      if(pontoSelecionadoMapa){
+        coordsAtual={lat:pontoSelecionadoMapa.latitude,lon:pontoSelecionadoMapa.longitude};
+        pontoMyMapsAtual={id:pontoSelecionadoMapa.mymaps_id||pontoSelecionadoMapa.nome,lat:pontoSelecionadoMapa.latitude,lon:pontoSelecionadoMapa.longitude,key:pontoSelecionadoMapa.point_key};
+        atualizarLinkMapa(coordsAtual.lat,coordsAtual.lon,pontoSelecionadoMapa.mymaps_id);resolve(true);return;
+      }
       if(!navigator.geolocation){ resolve(false); return; }
       navigator.geolocation.getCurrentPosition(async (position) => {
         const lat = position.coords.latitude;
