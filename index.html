@@ -166,26 +166,92 @@
       #mapView .map-side{min-height:0;overflow-y:auto;overscroll-behavior:contain}
       #adminView{flex:1 1 0!important;height:0!important;min-height:0!important;overflow:auto!important}
     }
+  
+    /* Autenticação: fluxos separados para login, primeiro acesso e recuperação. */
+    .auth-screen{padding:24px;background:#eef2f6}
+    .auth-layout{width:min(100%,900px);min-height:510px;display:grid;grid-template-columns: .92fr 1.08fr;background:var(--surface);border:1px solid #dbe2ea;border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(23,34,48,.13)}
+    .auth-brand{background:linear-gradient(145deg,#123d68,#1d5fa6 72%,#2876bd);color:#fff;padding:48px 42px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+    .auth-brand-mark{width:52px;height:52px;border:1px solid rgba(255,255,255,.45);border-radius:14px;display:grid;place-items:center;font:700 18px var(--font-display);letter-spacing:-.04em;margin-bottom:38px}
+    .auth-kicker{font-size:10px!important;letter-spacing:.14em;color:rgba(255,255,255,.72)!important;font-weight:700;margin:0 0 14px!important}
+    .auth-brand h1{font:700 clamp(30px,4vw,42px)/1.06 var(--font-display);letter-spacing:-.04em;margin:0 0 18px}
+    .auth-brand>p:not(.auth-kicker){font-size:14px;color:rgba(255,255,255,.82);line-height:1.65;max-width:310px;margin:0}
+    .auth-brand-foot{font-size:10px;letter-spacing:.13em;font-weight:700;color:rgba(255,255,255,.58);margin-top:56px}
+    .auth-card{width:auto;border:0;border-radius:0;box-shadow:none;padding:54px clamp(26px,5vw,58px);display:flex;flex-direction:column;justify-content:center}
+    .auth-card-head{margin-bottom:28px}.auth-eyebrow{font-size:10px;letter-spacing:.13em;font-weight:700;color:var(--accent)}
+    .auth-card h2{font:700 28px/1.15 var(--font-display);margin:9px 0 8px;color:var(--fg)}
+    .auth-card-head>p{font-size:13px;color:var(--muted);margin:0;line-height:1.55}
+    .auth-card form{gap:17px}.auth-card label{font-size:12px;font-weight:600;color:#455466;gap:7px}
+    .auth-card input{background:#f8fafc;border-color:#d7dee7;border-radius:8px;padding:12px 13px;height:46px}
+    .auth-card input:focus{background:#fff;border-color:var(--accent)}
+    .auth-submit{height:46px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700}
+    .auth-submit span{font-size:18px;line-height:1}
+    .auth-link{border:0;background:transparent;color:var(--accent);padding:12px 0 0;text-align:left;font-size:12px;font-weight:700}
+    .auth-link:hover{border:0;text-decoration:underline}
+    .auth-security{border-top:1px solid #e7ebf0;margin-top:28px;padding-top:16px;color:#718093;font-size:11px;line-height:1.5}
+    .auth-security span{color:#23945c;font-size:9px;margin-right:6px}
+    .auth-success{color:#176b40!important;background:#e5f5eb;padding:11px 12px;border-radius:8px;font-size:12px!important;margin:0!important;line-height:1.5}
+    .auth-error{border-radius:8px!important;font-size:12px!important;line-height:1.5}
+    .auth-layout-single{max-width:850px}
+    @media(max-width:650px){
+      .auth-screen{padding:14px;place-items:center}
+      .auth-layout{grid-template-columns:1fr;min-height:0;max-width:430px;border-radius:14px}
+      .auth-brand{padding:22px 24px 20px;min-height:0}
+      .auth-brand-mark{width:40px;height:40px;border-radius:11px;margin-bottom:17px;font-size:15px}
+      .auth-brand h1{font-size:27px;margin-bottom:8px}
+      .auth-brand>p:not(.auth-kicker){font-size:12px;line-height:1.45}
+      .auth-brand-foot{margin-top:18px;font-size:9px}
+      .auth-card{padding:28px 24px 26px}
+      .auth-card-head{margin-bottom:22px}.auth-card h2{font-size:24px}
+    }
+
   </style>
 </head>
 <body>
 <section class="auth-screen" id="authScreen">
-  <div class="auth-card">
-    <p class="org">SEMMURB · Mobilidade Urbana · Cabo Frio</p>
-    <h1>Vistoria de Lombadas</h1>
-    <p>Acesse com seu e-mail e senha cadastrados pela administração.</p>
-    <form id="loginForm" novalidate>
-      <label>E-mail
-        <input id="loginEmail" type="email" autocomplete="username" required placeholder="seu.email@exemplo.com">
-      </label>
-      <label>Senha
-        <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Sua senha">
-      </label>
-      <p id="loginError" class="auth-error" role="alert" hidden></p>
-      <button class="primary" id="loginBtn" type="submit">Entrar no sistema</button>
-    </form>
-    <p style="margin:12px 0 0"><button type="button" class="small" id="forgotPasswordBtn">Primeiro acesso / Esqueci minha senha</button></p>
-    <p class="hint" style="margin:14px 0 0">O acesso é restrito a usuários autorizados.</p>
+  <div class="auth-layout">
+    <aside class="auth-brand">
+      <div class="auth-brand-mark">CF</div>
+      <p class="auth-kicker">SEMMURB · MOBILIDADE URBANA</p>
+      <h1>Vistoria<br>de Lombadas</h1>
+      <p>Plataforma de registro, acompanhamento e gestão das vistorias de dispositivos de redução de velocidade em Cabo Frio.</p>
+      <div class="auth-brand-foot">PREFEITURA DE CABO FRIO</div>
+    </aside>
+    <div class="auth-card">
+      <div class="auth-card-head"><span class="auth-eyebrow">ÁREA RESTRITA</span><h2>Acessar o sistema</h2><p>Entre com os dados da sua conta institucional.</p></div>
+      <form id="loginForm" novalidate>
+        <label>E-mail institucional
+          <input id="loginEmail" type="email" autocomplete="username" required placeholder="seu.email@exemplo.com">
+        </label>
+        <label>Senha
+          <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
+        </label>
+        <p id="loginError" class="auth-error" role="alert" hidden></p>
+        <button class="primary auth-submit" id="loginBtn" type="submit">Entrar no sistema <span aria-hidden="true">→</span></button>
+      </form>
+      <button type="button" class="auth-link" id="forgotPasswordBtn">Primeiro acesso ou esqueceu a senha?</button>
+      <div class="auth-security"><span aria-hidden="true">●</span> Acesso exclusivo para usuários autorizados pela administração.</div>
+    </div>
+  </div>
+</section>
+<section class="auth-screen" id="recoveryScreen" hidden>
+  <div class="auth-layout auth-layout-single">
+    <aside class="auth-brand">
+      <div class="auth-brand-mark">CF</div><p class="auth-kicker">SEMMURB · MOBILIDADE URBANA</p>
+      <h1>Recuperar<br>acesso</h1>
+      <p>Solicite por e-mail um link seguro para criar sua senha no primeiro acesso ou redefini-la.</p>
+      <div class="auth-brand-foot">PREFEITURA DE CABO FRIO</div>
+    </aside>
+    <div class="auth-card">
+      <div class="auth-card-head"><span class="auth-eyebrow">PRIMEIRO ACESSO / RECUPERAÇÃO</span><h2>Redefinir senha</h2><p>Informe o e-mail cadastrado pela administração. Enviaremos as instruções para esse endereço.</p></div>
+      <form id="recoveryForm" novalidate>
+        <label>E-mail cadastrado
+          <input id="recoveryEmail" type="email" autocomplete="email" required placeholder="seu.email@exemplo.com">
+        </label>
+        <p id="recoveryMessage" class="auth-error" role="status" hidden></p>
+        <button class="primary auth-submit" id="recoveryBtn" type="submit">Enviar link por e-mail <span aria-hidden="true">→</span></button>
+      </form>
+      <button type="button" class="auth-link" id="backToLoginBtn">← Voltar para o login</button>
+    </div>
   </div>
 </section>
 <section class="auth-screen" id="setPasswordScreen" hidden>
@@ -2009,32 +2075,42 @@
     try{ localStorage.setItem(LS_RESP + "_" + activeUserId, $("resp").value); }catch(e){}
   });
 
-  $("forgotPasswordBtn").addEventListener("click", async () => {
-    const email = $("loginEmail").value.trim();
-    const errorBox = $("loginError");
-    errorBox.hidden = true;
-    if(!email){
-      errorBox.textContent = "Informe seu e-mail no campo acima para receber o link de criação ou redefinição de senha.";
-      errorBox.hidden = false;
-      $("loginEmail").focus();
-      return;
-    }
-    const button = $("forgotPasswordBtn");
+  $("forgotPasswordBtn").addEventListener("click", () => {
+    $("recoveryEmail").value = $("loginEmail").value.trim();
+    $("recoveryMessage").hidden = true;
+    $("authScreen").hidden = true;
+    $("recoveryScreen").hidden = false;
+    $("recoveryEmail").focus();
+  });
+  $("backToLoginBtn").addEventListener("click", () => {
+    $("recoveryScreen").hidden = true;
+    $("authScreen").hidden = false;
+    $("loginEmail").value = $("recoveryEmail").value.trim();
+    $("loginEmail").focus();
+  });
+  $("recoveryForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const email = $("recoveryEmail").value.trim();
+    const button = $("recoveryBtn");
+    const message = $("recoveryMessage");
+    message.hidden = true;
     button.disabled = true;
-    button.textContent = "Enviando…";
+    button.textContent = "Enviando link…";
     try{
       const {error} = await supabaseClient.auth.resetPasswordForEmail(email, {
         redirectTo: window.location.origin + window.location.pathname
       });
       if(error) throw error;
-      errorBox.textContent = "Se esse e-mail estiver cadastrado, enviaremos um link para criar ou redefinir a senha. Verifique também o spam.";
-      errorBox.hidden = false;
+      message.className = "auth-success";
+      message.textContent = "Solicitação enviada. Se esse e-mail estiver cadastrado, você receberá as instruções para criar ou redefinir a senha. Confira também a caixa de spam.";
+      message.hidden = false;
     }catch(error){
-      errorBox.textContent = error.message || "Não foi possível enviar o e-mail de recuperação.";
-      errorBox.hidden = false;
+      message.className = "auth-error";
+      message.textContent = error.message || "Não foi possível enviar o e-mail. Tente novamente.";
+      message.hidden = false;
     }finally{
       button.disabled = false;
-      button.textContent = "Primeiro acesso / Esqueci minha senha";
+      button.innerHTML = 'Enviar link por e-mail <span aria-hidden="true">→</span>';
     }
   });
 
