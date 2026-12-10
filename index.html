@@ -1086,6 +1086,142 @@
     img.src = URL.createObjectURL(file);
   });
 
+
+  function mapKey(p){
+    return p.point_key || (p.mymaps_id
+      ? `mymaps:${p.mymaps_id}:${Number(p.latitude).toFixed(6)}:${Number(p.longitude).toFixed(6)}`
+      : "manual:" + crypto.randomUUID());
+  }
+  async function carregarPontosMapa(){
+    const {data,error}=await supabaseClient.from("map_points").select("*").order("mymaps_id");
+    if(error) throw error;
+    mapPoints=data||[];
+    renderMapMarkers();
+  }
+  function initInspectionMap(){
+    if(leafletMap) return;
+    if(!window.L){toast("A biblioteca do mapa não carregou. Atualize a página.",6000);return;}
+    leafletMap=L.map("inspectionMap").setView([-22.89,-42.04],13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(leafletMap);
+    leafletMap.on("click",ev=>novoPontoMapa(ev.latlng.lat,ev.latlng.lng));
+    renderMapMarkers();
+    setTimeout(()=>leafletMap.invalidateSize(),150);
+  }
+  function registroDoPonto(p){
+    return records.find(r=>r.mymapsPointKey===p.point_key ||
+      (r.coords && distanciaMetros(r.coords.lat,r.coords.lon,p.latitude,p.longitude)<=12));
+  }
+  function renderMapMarkers(){
+    if(!leafletMap) return;
+    mapMarkers.forEach(m=>leafletMap.removeLayer(m)); mapMarkers=[];
+    mapPoints.forEach(p=>{
+      const rec=registroDoPonto(p);
+      const marker=L.circleMarker([p.latitude,p.longitude],{
+        radius:rec?8:6,weight:2,color:rec?"#167545":"#1D5FA6",
+        fillColor:rec?"#2EAD68":"#4C91D5",fillOpacity:.9
+      }).addTo(leafletMap);
+      const label=(p.mymaps_id||p.nome||"Ponto")+(rec?" · vistoriada":" · sem vistoria");
+      marker.bindTooltip(label);
+      marker.bindPopup("<b>"+escapeMapHtml(p.mymaps_id||p.nome)+"</b><br>"+escapeMapHtml(p.logradouro||"Endereço não informado")+(rec?"<br>Vistoria registrada":"<br>Sem vistoria"));
+      marker.on("click",()=>selecionarPontoMapa(p));
+      mapMarkers.push(marker);
+    });
+  }
+  function escapeMapHtml(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function preencherEditorMapa(p){
+    selectedMapPoint=p; mapPointIsNew=!p;
+    $("mapEditorTitle").textContent=p?"Editar ponto":"Novo ponto";
+    $("mapPointId").value=p?(p.mymaps_id||""):"";
+    $("mapPointName").value=p?(p.nome||""):"";
+    $("mapPointBairro").value=p?(p.bairro||""):"";
+    $("mapPointLog").value=p?(p.logradouro||""):"";
+    $("mapPointLat").value=p? p.latitude:"";
+    $("mapPointLon").value=p? p.longitude:"";
+    $("mapPointRef").value=p?(p.referencia||""):"";
+    $("mapPointDeleteBtn").hidden=!p||activeRole!=="admin";
+    $("mapPhotoBtn").disabled=!p;
+    $("mapPointError").hidden=true;
+    $("mapPointStatus").textContent=p?((p.mymaps_id||p.nome)+" · "+Number(p.latitude).toFixed(6)+", "+Number(p.longitude).toFixed(6)):"Novo local selecionado no mapa.";
+  }
+  function selecionarPontoMapa(p){
+    preencherEditorMapa(p);
+    const existente=registroDoPonto(p);
+    if(existente){
+      startEdit(existente.key);
+      $("mymapsMatchText").textContent="✓ Ponto selecionado no mapa: "+(p.mymaps_id||p.nome);
+    }else{
+      resetForm();
+      $("f-num").value=p.mymaps_id||p.nome||"";
+      $("f-bairro").value=p.bairro||"";
+      $("f-log").value=p.logradouro||"";
+      coordsAtual={lat:p.latitude,lon:p.longitude};
+      pontoMyMapsAtual={id:p.mymaps_id||p.nome,lat:p.latitude,lon:p.longitude,key:p.point_key};
+      atualizarLinkMapa(p.latitude,p.longitude,p.mymaps_id);
+      $("mymapsMatchText").textContent="✓ Ponto selecionado no mapa: "+(p.mymaps_id||p.nome);
+    }
+  }
+  function novoPontoMapa(lat,lon){
+    resetForm();
+    preencherEditorMapa(null);
+    $("mapPointLat").value=Number(lat).toFixed(7);
+    $("mapPointLon").value=Number(lon).toFixed(7);
+    $("mapPointName").value="Nova lombada";
+    $("mapPointStatus").textContent="Novo ponto no local escolhido. Informe a identificação e salve.";
+    $("mapPointId").focus();
+  }
+  async function salvarPontoMapa(ev){
+    ev.preventDefault();
+    const err=$("mapPointError"); err.hidden=true;
+    const lat=Number($("mapPointLat").value),lon=Number($("mapPointLon").value);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){err.textContent="Coordenadas inválidas.";err.hidden=false;return;}
+    const id=$("mapPointId").value.trim(),nome=$("mapPointName").value.trim();
+    if(!id||!nome){err.textContent="Informe a identificação e o nome do ponto.";err.hidden=false;return;}
+    const payload={mymaps_id:id,nome,latitude:lat,longitude:lon,bairro:$("mapPointBairro").value.trim()||null,logradouro:$("mapPointLog").value.trim()||null,referencia:$("mapPointRef").value.trim()||null,updated_by:activeUserId,updated_at:new Date().toISOString()};
+    const btn=$("mapPointSaveBtn");btn.disabled=true;
+    try{
+      if(selectedMapPoint&&!mapPointIsNew){
+        const newKey=selectedMapPoint.origem==="mymaps"?`mymaps:${id}:${lat.toFixed(6)}:${lon.toFixed(6)}`:selectedMapPoint.point_key;
+        const {data,error}=await supabaseClient.from("map_points").update({...payload,point_key:newKey}).eq("point_key",selectedMapPoint.point_key).select("*").single();
+        if(error)throw error;
+        mapPoints=mapPoints.map(p=>p.point_key===selectedMapPoint.point_key?data:p);
+        selectedMapPoint=data;
+      }else{
+        const point_key="manual:"+crypto.randomUUID();
+        const {data,error}=await supabaseClient.from("map_points").insert({...payload,point_key,origem:"manual",created_by:activeUserId}).select("*").single();
+        if(error)throw error;
+        mapPoints.push(data);selectedMapPoint=data;mapPointIsNew=false;
+      }
+      preencherEditorMapa(selectedMapPoint);renderMapMarkers();toast("Ponto salvo no mapa.");
+    }catch(error){err.textContent=error.message||"Não foi possível salvar o ponto.";err.hidden=false;}
+    finally{btn.disabled=false;}
+  }
+  async function excluirPontoMapa(){
+    if(activeRole!=="admin"||!selectedMapPoint)return;
+    if(!confirm("Excluir este ponto do mapa? Os registros de vistoria não serão apagados."))return;
+    const {error}=await supabaseClient.from("map_points").delete().eq("point_key",selectedMapPoint.point_key);
+    if(error){toast("Não foi possível excluir o ponto: "+error.message,7000);return;}
+    mapPoints=mapPoints.filter(p=>p.point_key!==selectedMapPoint.point_key);
+    preencherEditorMapa(null);renderMapMarkers();toast("Ponto removido do mapa. As vistorias foram preservadas.");
+  }
+  function mostrarAbaMapa(mapa){
+    $("mapView").hidden=!mapa;$("listView").hidden=mapa;
+    $("showMapTab").classList.toggle("active",mapa);$("showListTab").classList.toggle("active",!mapa);
+    if(mapa){initInspectionMap();setTimeout(()=>leafletMap&&leafletMap.invalidateSize(),100);}
+  }
+  $("showMapTab").addEventListener("click",()=>mostrarAbaMapa(true));
+  $("showListTab").addEventListener("click",()=>mostrarAbaMapa(false));
+  $("mapPointForm").addEventListener("submit",salvarPontoMapa);
+  $("mapPointDeleteBtn").addEventListener("click",excluirPontoMapa);
+  $("mapNewBtn").addEventListener("click",()=>novoPontoMapa(leafletMap?leafletMap.getCenter().lat:-22.89,leafletMap?leafletMap.getCenter().lng:-42.04));
+  $("mapPhotoBtn").addEventListener("click",()=>{
+    if(!selectedMapPoint)return;
+    $("f-num").value=selectedMapPoint.mymaps_id||selectedMapPoint.nome;
+    $("f-bairro").value=selectedMapPoint.bairro||"";
+    $("f-log").value=selectedMapPoint.logradouro||"";
+    coordsAtual={lat:selectedMapPoint.latitude,lon:selectedMapPoint.longitude};
+    pontoMyMapsAtual={id:selectedMapPoint.mymaps_id||selectedMapPoint.nome,lat:selectedMapPoint.latitude,lon:selectedMapPoint.longitude,key:selectedMapPoint.point_key};
+    $("camTriggerBtn").click();
+  });
   function stamp(){
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
