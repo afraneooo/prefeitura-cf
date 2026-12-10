@@ -798,7 +798,7 @@
         rec.fotoPath = path;
       }else{
         rec.fotoPath = (previous && previous.fotoPath) || rec.fotoPath || "";
-        const fotoInformada = rec.foto && /^https?:\\/\\//i.test(String(rec.foto)) ? String(rec.foto).trim() : "";
+        const fotoInformada = rec.foto && /^https?:\/\//i.test(String(rec.foto)) ? String(rec.foto).trim() : "";
         rec.fotoDriveUrl = (previous && previous.fotoDriveUrl) || rec.fotoDriveUrl || fotoInformada || "";
       }
 
@@ -1529,7 +1529,7 @@
       const existente=records.find(r=>(mymapsPointKey && r.mymapsPointKey===mymapsPointKey) ||
         [r.num,r.data,r.hora,r.bairro,r.logradouro].map(v=>String(v||"").trim().toLowerCase()).join("|")===assinatura);
       if(existente){
-        if(fotoCSV && /^https?:\\/\\//i.test(fotoCSV) && !existente.fotoPath && !existente.fotoDriveUrl){
+        if(fotoCSV && /^https?:\/\//i.test(fotoCSV) && !existente.fotoPath && !existente.fotoDriveUrl){
           const {error}=await supabaseClient.from("lombadas").update({foto_drive_url:fotoCSV,updated_by:activeUserId,updated_at:new Date().toISOString()}).eq("id",existente.key);
           if(error){falhas++;continue;}
           existente.fotoDriveUrl=fotoCSV;
