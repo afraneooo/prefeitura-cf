@@ -88,7 +88,15 @@
     .modal h2{font-family:var(--font-display);font-size:18px;margin:0 0 6px}.modal p{color:var(--muted);font-size:12px;margin:0 0 14px}
     .classification{padding:10px 12px;border-radius:6px;background:var(--accent-soft);font-weight:600;margin:12px 0}.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 
-    /* Desktop: formulário e lista com rolagem independente. */
+    .map-tabs{display:flex;gap:8px;margin:0 0 12px}.map-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+    #mapView{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;min-height:560px}
+    #inspectionMap{height:calc(100vh - 230px);min-height:520px;border:1px solid var(--line);border-radius:8px;z-index:1}
+    .map-side{display:flex;flex-direction:column;gap:10px}.map-side .card{padding:14px}.map-side form{gap:9px}
+    .map-help{font-size:12px;color:var(--muted)}.map-status{font-size:12px;padding:8px;background:var(--accent-soft);border-radius:6px}
+    .leaflet-popup-content{font-family:var(--font-body);font-size:13px}
+    @media(max-width:900px){#mapView{grid-template-columns:1fr}#inspectionMap{height:58vh;min-height:380px}.map-side{display:grid;grid-template-columns:1fr 1fr}}
+    @media(max-width:560px){.map-side{grid-template-columns:1fr}}
+\n    /* Desktop: formulário e lista com rolagem independente. */
     @media (min-width:901px){
       html,body{height:100%;min-height:0}
       body{height:100vh;height:100dvh;overflow:hidden;padding-block:12px}
@@ -180,6 +188,11 @@
   <div id="inspectionView" class="app-view">
   <div class="strip" id="strip"></div>
 
+  <div class="map-tabs"><button type="button" id="showListTab" class="active">Vistorias</button><button type="button" id="showMapTab">Mapa</button></div>
+  <div id="mapView" hidden><div id="inspectionMap" aria-label="Mapa interativo das lombadas"></div><div class="map-side">
+    <section class="card"><h2>Selecionar ponto</h2><p class="map-help">Toque em um marcador para selecionar uma lombada. Toque em um local vazio do mapa para criar um ponto novo.</p><div id="mapPointStatus" class="map-status">Nenhum ponto selecionado.</div><div class="btns" style="margin-top:10px"><button type="button" class="primary" id="mapPhotoBtn" disabled>📷 Registrar vistoria neste ponto</button><button type="button" id="mapNewBtn">Novo ponto</button></div></section>
+    <section class="card"><h2 id="mapEditorTitle">Dados do ponto</h2><form id="mapPointForm"><label>ID / identificação<input id="mapPointId" required maxlength="80"></label><label>Nome do ponto<input id="mapPointName" required maxlength="160"></label><label>Bairro<input id="mapPointBairro" maxlength="120"></label><label>Logradouro<input id="mapPointLog" maxlength="180"></label><div class="row2"><label>Latitude<input id="mapPointLat" type="number" step="any" required></label><label>Longitude<input id="mapPointLon" type="number" step="any" required></label></div><label>Referência<textarea id="mapPointRef" rows="2"></textarea></label><p id="mapPointError" class="note" hidden></p><div class="btns"><button class="primary" type="submit" id="mapPointSaveBtn">Salvar ponto</button><button type="button" id="mapPointDeleteBtn" class="danger" hidden>Excluir ponto</button></div></form></section>
+  </div></div><div id="listView">
   <div class="grid">
     <section class="card" aria-labelledby="formTitle">
       <h2 id="formTitle">Nova lombada</h2>
@@ -312,7 +325,7 @@
   </div>
   </div>
 </div>
-<div class="modal-backdrop" id="measureModal" role="dialog" aria-modal="true" aria-labelledby="measureTitle"><div class="modal">
+</div>\n<div class="modal-backdrop" id="measureModal" role="dialog" aria-modal="true" aria-labelledby="measureTitle"><div class="modal">
 <h2 id="measureTitle">Medidas da lombada</h2><p>Informe as dimensões observadas. A classificação será sugerida automaticamente.</p>
 <div class="row2"><label>Altura (cm)<input id="modalAlt" type="number" step="0.1" min="0" inputmode="decimal" placeholder="Ex.: 8"></label>
 <label>Comprimento (m)<input id="modalComp" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 3.70"></label></div>
@@ -321,7 +334,7 @@
 <div class="modal-actions"><button type="button" id="skipMeasuresBtn">Preencher depois</button><button type="button" class="primary" id="applyMeasuresBtn">Aplicar medidas</button></div>
 </div></div><div class="toast" id="toast" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
@@ -1306,7 +1319,7 @@
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let activeUserId = null;
   let activeRole = null;
-  let sessionStartedFor = null;
+  let sessionStartedFor = null;\n  let mapPoints = [];\n  let leafletMap = null;\n  let mapMarkers = [];\n  let selectedMapPoint = null;\n  let mapPointIsNew = false;
 
   function showLogin(message){
     $("appShell").hidden = true;
