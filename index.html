@@ -1146,7 +1146,10 @@
     if(!window.L){toast("A biblioteca do mapa não carregou. Atualize a página.",6000);return;}
     leafletMap=L.map("inspectionMap").setView([-22.89,-42.04],13);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(leafletMap);
-    leafletMap.on("click",ev=>novoPontoMapa(ev.latlng.lat,ev.latlng.lng));
+    leafletMap.on("click",ev=>{
+      if(mapPlacementMode){mapPlacementMode=false; $("inspectionMap").style.cursor=""; novoPontoMapa(ev.latlng.lat,ev.latlng.lng);}
+      else novoPontoMapa(ev.latlng.lat,ev.latlng.lng);
+    });
     renderMapMarkers();
     if(mapPoints.length){const bounds=L.latLngBounds(mapPoints.map(p=>[p.latitude,p.longitude]));if(bounds.isValid())leafletMap.fitBounds(bounds.pad(0.08),{maxZoom:16});}
     setTimeout(()=>leafletMap.invalidateSize(),150);
@@ -1217,6 +1220,8 @@
     }
   }
   function novoPontoMapa(lat,lon){
+    mapPlacementMode=false;
+    if($("inspectionMap")) $("inspectionMap").style.cursor="";
     resetForm();
     preencherEditorMapa(null);
     $("mapPointLat").value=Number(lat).toFixed(7);
@@ -1267,7 +1272,13 @@
   $("showListTab").addEventListener("click",()=>mostrarAbaMapa(false));
   $("mapPointForm").addEventListener("submit",salvarPontoMapa);
   $("mapPointDeleteBtn").addEventListener("click",excluirPontoMapa);
-  $("mapNewBtn").addEventListener("click",()=>novoPontoMapa(leafletMap?leafletMap.getCenter().lat:-22.89,leafletMap?leafletMap.getCenter().lng:-42.04));
+  $("mapNewBtn").addEventListener("click",()=>{
+    if(!leafletMap){mostrarAbaMapa(true);setTimeout(()=>{if(leafletMap){mapPlacementMode=true;$("inspectionMap").style.cursor="crosshair";$("mapPointStatus").textContent="Modo de criação ativo: clique no local desejado do mapa.";toast("Clique no mapa para posicionar o novo ponto.");}},180);return;}
+    mapPlacementMode=true;
+    $("inspectionMap").style.cursor="crosshair";
+    $("mapPointStatus").textContent="Modo de criação ativo: clique no local desejado do mapa.";
+    toast("Clique no mapa para posicionar o novo ponto.");
+  });
   $("mapPhotoBtn").addEventListener("click",()=>{
     if(!selectedMapPoint)return;
     $("f-num").value=selectedMapPoint.mymaps_id||selectedMapPoint.nome;
@@ -1516,6 +1527,7 @@
   let mapMarkers = [];
   let selectedMapPoint = null;
   let mapPointIsNew = false;
+  let mapPlacementMode = false;
 
   function showLogin(message){
     $("appShell").hidden = true;
