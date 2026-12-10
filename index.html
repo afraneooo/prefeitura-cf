@@ -97,28 +97,27 @@
     .leaflet-popup-content{font-family:var(--font-body);font-size:13px}
     @media(max-width:900px){#mapView{grid-template-columns:1fr}#inspectionMap{height:58vh;min-height:380px}.map-side{display:grid;grid-template-columns:1fr 1fr}}
     @media(max-width:560px){.map-side{grid-template-columns:1fr}}
-\n    /* Desktop: a aplicação inteira cabe na área visível do navegador.
-       Cabeçalho e indicadores ficam fixos; os painéis internos fazem a rolagem. */
+\n    /* Desktop: altura rígida baseada na janela; conteúdo nunca aumenta o painel. */
     @media (min-width:901px){
-      html,body{width:100%;height:100%;min-height:0;overflow:hidden}
+      html,body{width:100%;height:100%;min-height:0;max-height:100%;overflow:hidden}
       body{height:100vh;height:100dvh;padding-block:12px;overflow:hidden}
-      #appShell{width:100%;height:calc(100vh - 24px);height:calc(100dvh - 24px);max-width:1600px;margin:0 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+      #appShell{position:fixed;inset:12px  max(16px,calc((100vw - 1600px)/2));width:auto;height:auto;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);max-width:none;margin:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
       #appShell>header{flex:0 0 auto;margin-bottom:10px}
-      #adminView{flex:1 1 auto;min-height:0;overflow:auto}
-      #inspectionView{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow:hidden}
+      #adminView{flex:1 1 0%;height:0;min-height:0;overflow:auto}
+      #inspectionView{display:flex;flex:1 1 0%;height:0;min-height:0;max-height:100%;flex-direction:column;overflow:hidden}
       #inspectionView>.strip,#inspectionView>.map-tabs{flex:0 0 auto}
       #inspectionView>.strip{margin-bottom:10px}
       #inspectionView>.map-tabs{margin-bottom:8px}
-      #listView{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow:hidden}
-      #listView>.grid{display:grid;flex:1 1 auto;height:100%;min-height:0;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
-      #listView>.grid>.card{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+      #listView{display:flex;flex:1 1 0%;height:0;min-height:0;max-height:100%;flex-direction:column;overflow:hidden}
+      #listView>.grid{display:grid;flex:1 1 0%;height:0;min-height:0;max-height:100%;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
+      #listView>.grid>.card{height:100%;min-height:0;max-height:100%;overflow-y:auto;overscroll-behavior:contain}
       #listView>.grid>.card:last-child{display:flex;flex-direction:column;overflow:hidden}
       #listView>.grid>.card:last-child>h2,#listView>.grid>.card:last-child>.toolbar,#listView>.grid>.card:last-child>.resp{flex:0 0 auto}
-      #listView>.grid>.card:last-child>.tablebox{display:block;flex:1 1 auto;height:0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+      #listView>.grid>.card:last-child>.tablebox{display:block;flex:1 1 0%;height:0;min-height:0;max-height:100%;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
       #listView>.grid>.card:last-child>.tablebox thead th{position:sticky;top:0;z-index:2}
       #listView>.grid>.card:last-child>.note{flex:0 0 auto;margin-bottom:0}
-      #mapView:not([hidden]){flex:1 1 auto;min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 320px}
-      #inspectionMap{height:100%;min-height:0}
+      #mapView:not([hidden]){flex:1 1 0%;height:0;min-height:0;max-height:100%;overflow:hidden;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 320px}
+      #inspectionMap{height:100%;min-height:0;max-height:100%}
     }
   </style>
 </head>
