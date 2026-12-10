@@ -1648,28 +1648,51 @@
         .select("id,numero,data_vistoria,hora_vistoria,vistoriado_em,foto_path")
         .order("vistoriado_em",{ascending:true});
       if(error) throw error;
-      const candidates = [];
-      const withoutTimestamp = [];
-      for(const file of files){
-        if(!/^image\/(jpeg|png|webp)$/i.test(file.type || "")){ withoutTimestamp.push(file); continue; }
+      const datedFiles = files.map(file => {
         const match = file.name.match(/_(\d{13})\.(jpe?g|png|webp)$/i);
-        if(!match){ withoutTimestamp.push(file); continue; }
-        const fileTs = Number(match[1]);
-        const possible = (rows || []).filter(row => !row.foto_path).map(row => {
-          const rowTs = row.vistoriado_em ? Date.parse(row.vistoriado_em) :
-            Date.parse(String(row.data_vistoria || "") + "T" + String(row.hora_vistoria || "12:00:00") + "-03:00");
-          return {row,diff:Math.abs(rowTs-fileTs)};
-        }).filter(x => Number.isFinite(x.diff) && x.diff <= 120000).sort((a,b)=>a.diff-b.diff);
-        if(possible.length) candidates.push({file,row:possible[0].row,diff:possible[0].diff});
-        else withoutTimestamp.push(file);
+        return match && /^image\/(jpeg|png|webp)$/i.test(file.type || "") ? {file,ts:Number(match[1])} : null;
+      }).filter(Boolean).sort((x,y)=>x.ts-y.ts);
+      const datedRows = (rows || []).filter(row => !row.foto_path).map(row => ({
+        row,
+        ts:row.vistoriado_em ? Date.parse(row.vistoriado_em) :
+          Date.parse(String(row.data_vistoria || "") + "T" + String(row.hora_vistoria || "12:00:00") + "-03:00")
+      })).filter(x=>Number.isFinite(x.ts)).sort((x,y)=>x.ts-y.ts);
+      // Alinhamento temporal em ordem: maximiza o número de associações únicas
+      // e, em caso de empate, minimiza a diferença entre os horários.
+      const n=datedFiles.length, m=datedRows.length;
+      const dp=Array.from({length:n+1},()=>Array(m+1).fill(null));
+      dp[0][0]={count:0,cost:0,pi:-1,pj:-1,action:"start"};
+      const put=(i,j,state)=>{
+        const current=dp[i][j];
+        if(!current || state.count>current.count || (state.count===current.count && state.cost<current.cost)){
+          dp[i][j]=state;
+        }
+      };
+      for(let i=0;i<=n;i++){
+        for(let j=0;j<=m;j++){
+          const state=dp[i][j];
+          if(!state) continue;
+          if(i<n) put(i+1,j,{count:state.count,cost:state.cost,pi:i,pj:j,action:"skipFile"});
+          if(j<m) put(i,j+1,{count:state.count,cost:state.cost,pi:i,pj:j,action:"skipRow"});
+          if(i<n && j<m){
+            const diff=Math.abs(datedFiles[i].ts-datedRows[j].ts);
+            if(diff<=180000) put(i+1,j+1,{count:state.count+1,cost:state.cost+diff,pi:i,pj:j,action:"match"});
+          }
+        }
       }
-      candidates.sort((a,b)=>a.diff-b.diff);
-      const usedRows = new Set(), usedFiles = new Set(), matches = [];
-      for(const c of candidates){
-        if(usedRows.has(c.row.id) || usedFiles.has(c.file.name)) continue;
-        usedRows.add(c.row.id); usedFiles.add(c.file.name); matches.push(c);
+      const matches=[];
+      let i=n,j=m;
+      while(i>0 || j>0){
+        const state=dp[i][j];
+        if(!state) break;
+        if(state.action==="match"){
+          matches.push({file:datedFiles[i-1].file,row:datedRows[j-1].row,diff:Math.abs(datedFiles[i-1].ts-datedRows[j-1].ts)});
+        }
+        i=state.pi; j=state.pj;
       }
-      const unmatched = files.filter(file => !usedFiles.has(file.name));
+      matches.reverse();
+      const usedFiles=new Set(matches.map(x=>x.file.name));
+      const unmatched=files.filter(file=>!usedFiles.has(file.name));
       legacyPhotoPlan = {matches,unmatched};
       $("legacyPhotosImportBtn").hidden = matches.length === 0;
       const matchedText = matches.map(x => x.row.numero + " ← " + x.file.name + " (" + Math.round(x.diff/1000) + "s)").join("\n");
