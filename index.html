@@ -1224,15 +1224,15 @@
   }
   function sugerirIdPontoMapa(lat,lon){
     const proximos=mapPoints.map(p=>({p,d:distanciaMetros(lat,lon,Number(p.latitude),Number(p.longitude))}))
-      .filter(x=>x.d<=300 && /^(\\d+)_\\d+$/.test(String(x.p.mymaps_id||"")))
+      .filter(x=>x.d<=300 && /^([0-9]+)_[0-9]+$/.test(String(x.p.mymaps_id||"")))
       .sort((a,b)=>a.d-b.d);
     if(!proximos.length)return null;
-    const setor=String(proximos[0].p.mymaps_id).match(/^(\\d+)_\\d+$/)[1];
+    const setor=String(proximos[0].p.mymaps_id).match(/^([0-9]+)_[0-9]+$/)[1];
     const prefix=setor+"_";
     const numeros=mapPoints.map(p=>{
       const id=String(p.mymaps_id||"");
       const sufixo=id.startsWith(prefix)?id.slice(prefix.length):"";
-      return /^\\d+$/.test(sufixo)?Number(sufixo):0;
+      return /^[0-9]+$/.test(sufixo)?Number(sufixo):0;
     });
     const proximo=Math.max(0,...numeros)+1;
     return setor+"_"+String(proximo).padStart(2,"0");
