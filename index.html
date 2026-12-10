@@ -781,8 +781,10 @@
         const ponto = localizarNoMyMaps(lat, lon);
         if(ponto){
           aplicarPontoMyMaps(ponto);
+          atualizarLinkMapa(lat, lon, ponto.id);
           toast(`Lombada ${ponto.id} identificada no My Maps (${Math.round(ponto.distancia)} m).`);
         } else {
+          atualizarLinkMapa(lat, lon, null);
           $("mymapsMatchText").textContent = "Nenhum ponto do My Maps encontrado em até 30 m. ID manual necessário.";
         }
 
