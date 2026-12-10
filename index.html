@@ -1100,6 +1100,9 @@
       const base64Image = carimbarHorarioNaFoto(img, `${dataAtual} ${horaAtual}`);
       fotoAtual = base64Image;
       URL.revokeObjectURL(img.src);
+      // Garante que o retorno da câmera leve diretamente ao cadastro da vistoria.
+      mostrarAbaMapa(false);
+      $("formTitle").scrollIntoView({block:"start",behavior:"smooth"});
 
       // Aguarda a identificação GPS/My Maps antes de nomear e enviar a fotografia.
       await gpsTask;
@@ -1425,6 +1428,8 @@
     $("f-log").value=selectedMapPoint.logradouro||"";
     coordsAtual={lat:selectedMapPoint.latitude,lon:selectedMapPoint.longitude};
     pontoMyMapsAtual={id:selectedMapPoint.mymaps_id||selectedMapPoint.nome,lat:selectedMapPoint.latitude,lon:selectedMapPoint.longitude,key:selectedMapPoint.point_key};
+    // Sai do mapa antes de abrir a câmera; ao retornar, o formulário já estará visível.
+    mostrarAbaMapa(false);
     $("camTriggerBtn").click();
   });
   function stamp(){
