@@ -1029,9 +1029,18 @@
         },
         body:JSON.stringify({ image:base64Image, hora:horaAtual })
       }).then(async (res) => {
-        const texto = await res.text();
-        try{ return JSON.parse(texto); }
-        catch(err){ throw new Error(`Status ${res.status}`); }
+        let dados;
+        try { dados = await res.json(); }
+        catch(err) { throw new Error("O servidor de IA respondeu em formato inválido (HTTP " + res.status + ")."); }
+        if(!res.ok || !dados || dados.error) {
+          const erro = new Error(dados && dados.error ? dados.error : "Falha na análise (HTTP " + res.status + ").");
+          erro.status = res.status;
+          throw erro;
+        }
+        if(typeof dados.lombada_detectada !== "boolean") {
+          throw new Error("A IA respondeu, mas não concluiu a análise. A foto foi preservada; tente novamente.");
+        }
+        return dados;
       });
 
       // A foto fica pendente no dispositivo. O envio ao Drive ocorre
@@ -1045,12 +1054,15 @@
           if(dados.observacoes) $("f-obs").value = dados.observacoes;
         }
 
-          toast(pontoMyMapsAtual
-          ? `Foto vinculada à lombada ${pontoMyMapsAtual.id} no My Maps. Informe altura e comprimento.`
-          : `Foto registrada. ${$("f-num").value.trim() ? "Confira o ID informado." : "Informe o ID manualmente."}`);
+          toast(dados.lombada_detectada
+          ? (pontoMyMapsAtual
+              ? `IA concluiu a análise e vinculou a foto à lombada ${pontoMyMapsAtual.id}. Informe altura e comprimento.`
+              : "IA concluiu a análise da foto. Confira o ID e informe altura e comprimento.")
+          : "A IA não identificou uma lombada na foto. Confira os campos antes de salvar.");
         abrirModalMedidas();
       }).catch((err) => {
-          toast(`Aviso IA: ${err.message}. A foto ficou guardada no dispositivo; confira os dados.`, 6500);
+          const mensagem = err && err.message ? err.message : "Falha de comunicação com o serviço de IA.";
+          toast(`Análise por IA não concluída: ${mensagem} A foto continua preservada; confira os campos ou tente outra foto.`, 9000);
           abrirModalMedidas();
       });
     };
