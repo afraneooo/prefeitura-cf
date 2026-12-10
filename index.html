@@ -99,19 +99,20 @@
     @media(max-width:560px){.map-side{grid-template-columns:1fr}}
 \n    /* Desktop: formulário e lista com rolagem independente. */
     @media (min-width:901px){
-      html,body{width:100%;height:100%;min-height:0;overflow:hidden}
-      body{height:100vh;height:100dvh;padding-block:12px}
-      .wrap{width:100%;height:calc(100vh - 24px);height:calc(100dvh - 24px);max-width:1600px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+      html,body{height:100%;min-height:0}
+      body{height:100vh;height:100dvh;overflow:hidden;padding-block:12px}
+      .wrap{height:100%;max-width:1600px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+      /* A versão Supabase adiciona wrappers para abas e mapa. No desktop eles
+         não devem interromper a cadeia flex que funcionava na main antiga. */
+      #inspectionView,#listView{display:contents}
       header{flex:0 0 auto;margin-bottom:10px}
-      #inspectionView{display:flex;flex:1 1 0;flex-direction:column;min-height:0;overflow:hidden}
       .strip,.map-tabs{flex:0 0 auto}
       .strip{margin-bottom:12px}
-      #listView{display:flex;flex:1 1 0;flex-direction:column;min-height:0;overflow:hidden}
-      #listView>.grid{display:grid;flex:1 1 0;height:100%;min-height:0;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
+      .grid{display:grid;flex:1 1 auto;min-height:0;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
       .grid>.card{min-height:0;overflow-y:auto;overscroll-behavior:contain}
       .grid>.card:last-child{display:flex;flex-direction:column;overflow:hidden}
       .grid>.card:last-child>h2,.grid>.card:last-child>.toolbar,.grid>.card:last-child>.resp{flex:0 0 auto}
-      .grid>.card:last-child>.tablebox{display:block;flex:1 1 0;height:0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable both-edges}
+      .grid>.card:last-child>.tablebox{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
       .grid>.card:last-child>.tablebox thead th{position:sticky;top:0;z-index:2}
       .grid>.card:last-child>.note{flex:0 0 auto;margin-bottom:0}
     }
