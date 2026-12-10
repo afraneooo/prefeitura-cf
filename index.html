@@ -102,6 +102,12 @@
       html,body{height:100%;min-height:0}
       body{height:100vh;height:100dvh;overflow:hidden;padding-block:12px}
       .wrap{height:100%;max-width:1600px;display:flex;flex-direction:column;min-height:0}
+      /* O conteúdo principal fica entre o cabeçalho e o rodapé da janela.
+         Sem esta cadeia flex, a tabela cresce até o fim da página e a rolagem
+         aparece fora da área da lista. */
+      #inspectionView{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+      #listView{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
+      #listView>.grid{flex:1 1 auto;min-height:0}
       header{flex:0 0 auto;margin-bottom:10px}
       .strip{flex:0 0 auto;margin-bottom:12px}
       .grid{flex:1 1 auto;min-height:0;align-items:stretch;grid-template-columns:minmax(300px,340px) minmax(0,1fr)}
