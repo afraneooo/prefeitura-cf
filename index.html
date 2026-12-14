@@ -1209,6 +1209,56 @@
           }
         }catch(err){}
 
+        // Sem correspondência no My Maps: oferecer o cadastro do ponto novo
+        // usando as coordenadas do GPS, mas somente após confirmação do fiscal.
+        if(!ponto){
+          try{
+            const accuracy=Math.round(Number(position.coords.accuracy)||0);
+            const localizacao=lat.toFixed(6)+", "+lon.toFixed(6);
+            const confirmar=confirm(
+              "Nenhuma lombada cadastrada foi encontrada em até 30 m.\n\n"+
+              "Deseja cadastrar um NOVO ponto no mapa e vincular esta vistoria a ele?\n\n"+
+              "Coordenadas GPS: "+localizacao+
+              (accuracy?"\nPrecisão estimada: ±"+accuracy+" m":"")+
+              "\n\nConfira a posição antes de confirmar. O ponto só será criado se você aceitar."
+            );
+            if(confirmar){
+              const sugestao=sugerirIdPontoMapa(lat,lon)||"";
+              const id=prompt("Informe o ID/identificação do novo ponto:",sugestao);
+              if(id&&id.trim()){
+                const idFinal=id.trim();
+                if(mapPoints.some(p=>String(p.mymaps_id||"").toLowerCase()===idFinal.toLowerCase())){
+                  toast("Esse ID já está cadastrado no mapa. A vistoria continuará sem vínculo; selecione o ponto existente ou informe outro ID.",8000);
+                }else{
+                  const nome=prompt("Nome do novo ponto:", "Ondulação Transversal "+idFinal);
+                  if(nome&&nome.trim()){
+                    const point_key="manual:"+crypto.randomUUID();
+                    const payload={
+                      point_key,mymaps_id:idFinal,nome:nome.trim(),
+                      latitude:lat,longitude:lon,
+                      bairro:$("f-bairro").value.trim()||null,
+                      logradouro:$("f-log").value.trim()||null,
+                      origem:"manual",created_by:activeUserId,
+                      updated_by:activeUserId,updated_at:new Date().toISOString()
+                    };
+                    const {data,error}=await supabaseClient.from("map_points").insert(payload).select("*").single();
+                    if(error)throw error;
+                    mapPoints.push(data);
+                    pontoMyMapsAtual={id:data.mymaps_id||data.nome,lat,lon,key:data.point_key};
+                    $("f-num").value=data.mymaps_id||data.nome;
+                    $("mymapsMatchText").textContent="✓ Novo ponto "+(data.mymaps_id||data.nome)+" criado e vinculado a esta vistoria.";
+                    renderMapMarkers();
+                    toast("Novo ponto criado e vinculado à vistoria. Confira os dados antes de salvar.");
+                  }
+                }
+              }
+            }
+          }catch(error){
+            console.error("Falha ao criar ponto novo a partir do GPS:",error);
+            toast("Não foi possível cadastrar o novo ponto: "+(error.message||"erro desconhecido")+". A foto foi preservada; você pode preencher o ID manualmente.",9000);
+          }
+        }
+
         resolve(true);
       }, () => {
         toast("GPS indisponível. Preencha o endereço e o ID manualmente.", 4500);
