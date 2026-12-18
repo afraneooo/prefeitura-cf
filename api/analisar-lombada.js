@@ -1,18 +1,48 @@
 import { GoogleGenAI } from "@google/genai";
+
 const SUPABASE_URL = "https://vqufgtnqislhafwdtunx.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12";
 
-const AI_TIMEOUT_MS = 45000;
+const AI_TIMEOUT_MS = 50000;
 const AUTH_TIMEOUT_MS = 10000;
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_TIMEOUT_MS } });
+const AI_MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 900;
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { timeout: AI_TIMEOUT_MS }
+});
 
 function statusDoErro(error) {
   const raw = error && (error.status || error.statusCode || error.code);
-  const n = Number(raw);
-  if (Number.isFinite(n) && n >= 400 && n <= 599) return n;
-  const msg = String(error && error.message || "");
-  const match = msg.match(/\b(408|429|500|502|503|504)\b/);
-  return match ? Number(match[1]) : 0;
+  const numeric = Number(raw);
+  if (Number.isFinite(numeric) && numeric >= 400 && numeric <= 599) return numeric;
+
+  const message = String(error && error.message || "");
+  const match = message.match(/\b(408|429|500|502|503|504)\b/);
+  if (match) return Number(match[1]);
+
+  if (
+    error && (error.name === "AbortError" || error.name === "TimeoutError") ||
+    /timeout|timed out|deadline exceeded|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|network error/i.test(message)
+  ) return 504;
+
+  return 0;
+}
+
+function erroHttp(status, message, code) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+function erroTemporario(error) {
+  const status = statusDoErro(error);
+  if ([408, 429, 500, 502, 503, 504].includes(status)) return true;
+
+  const message = String(error && error.message || "");
+  return status === 0 && /ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|network error|timeout|timed out/i.test(message);
 }
 
 function mensagemErro(status) {
@@ -24,31 +54,81 @@ function mensagemErro(status) {
   return "Não foi possível concluir a análise da imagem. Tente novamente.";
 }
 
-async function gerarUmaVez(payload) {
-  // Uma única chamada por requisição: evita acumular retries até o timeout da Vercel.
-  const response = await ai.models.generateContent(payload);
-  const texto = response && response.text;
-  if (!texto || !String(texto).trim()) {
-    const erro = new Error("A IA retornou uma resposta vazia.");
-    erro.status = 502;
-    throw erro;
+async function gerarComRecuperacao(payload, contexto) {
+  let ultimoErro;
+
+  for (let tentativa = 1; tentativa <= AI_MAX_ATTEMPTS; tentativa++) {
+    const inicioTentativa = Date.now();
+    try {
+      console.info("Iniciando análise de imagem:", {
+        etapa: "gemini",
+        tentativa,
+        limiteTentativas: AI_MAX_ATTEMPTS
+      });
+
+      const response = await ai.models.generateContent(payload);
+      const texto = response && response.text;
+
+      if (!texto || !String(texto).trim()) {
+        throw erroHttp(502, "A IA retornou uma resposta vazia.", "AI_EMPTY_RESPONSE");
+      }
+
+      let dados;
+      try {
+        dados = JSON.parse(texto);
+      } catch {
+        throw erroHttp(502, "A IA retornou uma resposta que não pôde ser interpretada.", "AI_INVALID_JSON");
+      }
+
+      if (!dados || typeof dados !== "object" || typeof dados.lombada_detectada !== "boolean") {
+        throw erroHttp(502, "A resposta da IA veio incompleta.", "AI_INCOMPLETE_RESPONSE");
+      }
+
+      console.info("Análise de imagem concluída:", {
+        etapa: "concluida",
+        tentativa,
+        duracaoTentativaMs: Date.now() - inicioTentativa,
+        duracaoTotalMs: Date.now() - contexto.inicio
+      });
+      return dados;
+    } catch (error) {
+      ultimoErro = error;
+      const status = statusDoErro(error);
+      const podeTentarNovamente = erroTemporario(error) && tentativa < AI_MAX_ATTEMPTS;
+
+      console.error("Falha na tentativa de análise por IA:", {
+        etapa: "gemini",
+        tentativa,
+        limiteTentativas: AI_MAX_ATTEMPTS,
+        status: status || 500,
+        codigo: error && error.code || null,
+        message: error && error.message || "Erro desconhecido",
+        duracaoTentativaMs: Date.now() - inicioTentativa,
+        duracaoTotalMs: Date.now() - contexto.inicio,
+        novaTentativa: podeTentarNovamente
+      });
+
+      if (!podeTentarNovamente) break;
+      await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * tentativa));
+    }
   }
-  let dados;
-  try { dados = JSON.parse(texto); }
-  catch {
-    const erro = new Error("A IA retornou uma resposta que não pôde ser interpretada.");
-    erro.status = 502;
-    throw erro;
-  }
-  if (!dados || typeof dados !== "object" || typeof dados.lombada_detectada !== "boolean") {
-    const erro = new Error("A resposta da IA veio incompleta.");
-    erro.status = 502;
-    throw erro;
-  }
-  return dados;
+
+  const status = statusDoErro(ultimoErro) || 502;
+  throw erroHttp(
+    status,
+    erroTemporario(ultimoErro) ? mensagemErro(status) : (ultimoErro && ultimoErro.message || mensagemErro(status)),
+    ultimoErro && ultimoErro.code || "AI_ERROR"
+  );
+}
+
+async function fetchComTimeout(url, options, timeoutMs) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 export default async function handler(req, res) {
+  const inicio = Date.now();
+  let etapa = "inicializacao";
+
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
@@ -57,36 +137,105 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Método não permitido." });
 
   try {
+    etapa = "autenticacao";
     const authorization = req.headers.authorization || "";
     const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
-    if (!tokenMatch) return res.status(401).json({ error: "Autenticação necessária.", code: "AUTH_REQUIRED" });
+    if (!tokenMatch) {
+      return res.status(401).json({
+        error: "Autenticação necessária.",
+        code: "AUTH_REQUIRED",
+        retryable: false
+      });
+    }
 
-    const authResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + tokenMatch[1] }
-    });
-    if (!authResponse.ok) return res.status(401).json({ error: "Sessão inválida ou expirada.", code: "SESSION_EXPIRED" });
+    let authResponse;
+    try {
+      authResponse = await fetchComTimeout(
+        SUPABASE_URL + "/auth/v1/user",
+        {
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: "Bearer " + tokenMatch[1]
+          }
+        },
+        AUTH_TIMEOUT_MS
+      );
+    } catch (error) {
+      const timeout = error && (error.name === "AbortError" || error.name === "TimeoutError");
+      throw erroHttp(503, timeout
+        ? "A verificação da sessão demorou mais que o esperado. Tente novamente."
+        : "Não foi possível verificar a sessão por uma falha temporária de conexão.", "AUTH_SERVICE_UNAVAILABLE");
+    }
+
+    if (authResponse.status === 401 || authResponse.status === 403) {
+      return res.status(401).json({
+        error: "Sessão inválida ou expirada.",
+        code: "SESSION_EXPIRED",
+        retryable: false
+      });
+    }
+    if (!authResponse.ok) {
+      throw erroHttp(503, "O serviço de autenticação está temporariamente indisponível.", "AUTH_SERVICE_UNAVAILABLE");
+    }
 
     const user = await authResponse.json();
-    const profileResponse = await fetch(
-      SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodeURIComponent(user.id) + "&select=role,ativo",
-      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + tokenMatch[1] } }
-    );
-    if (!profileResponse.ok) return res.status(403).json({ error: "Acesso não autorizado.", code: "FORBIDDEN" });
+
+    etapa = "verificacao_perfil";
+    let profileResponse;
+    try {
+      profileResponse = await fetchComTimeout(
+        SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodeURIComponent(user.id) + "&select=role,ativo",
+        {
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: "Bearer " + tokenMatch[1]
+          }
+        },
+        AUTH_TIMEOUT_MS
+      );
+    } catch {
+      throw erroHttp(503, "Não foi possível verificar as permissões por uma falha temporária de conexão.", "PROFILE_SERVICE_UNAVAILABLE");
+    }
+
+    if (profileResponse.status === 401 || profileResponse.status === 403) {
+      return res.status(403).json({
+        error: "Acesso não autorizado.",
+        code: "FORBIDDEN",
+        retryable: false
+      });
+    }
+    if (!profileResponse.ok) {
+      throw erroHttp(503, "O serviço de perfis está temporariamente indisponível.", "PROFILE_SERVICE_UNAVAILABLE");
+    }
+
     const profiles = await profileResponse.json();
     if (!profiles[0] || profiles[0].ativo !== true || !["admin", "fiscal"].includes(profiles[0].role)) {
-      return res.status(403).json({ error: "Usuário sem permissão para usar a análise.", code: "FORBIDDEN" });
+      return res.status(403).json({
+        error: "Usuário sem permissão para usar a análise.",
+        code: "FORBIDDEN",
+        retryable: false
+      });
     }
 
     if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ error: "A chave da IA não está configurada no servidor.", code: "AI_NOT_CONFIGURED" });
+      throw erroHttp(503, "A chave da IA não está configurada no servidor.", "AI_NOT_CONFIGURED");
     }
 
+    etapa = "validacao_imagem";
     const { image } = req.body || {};
     if (!image || typeof image !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(image)) {
-      return res.status(400).json({ error: "Imagem inválida ou ausente.", code: "INVALID_IMAGE" });
+      return res.status(400).json({
+        error: "Imagem inválida ou ausente.",
+        code: "INVALID_IMAGE",
+        retryable: false
+      });
     }
     if (image.length > 14000000) {
-      return res.status(413).json({ error: "Imagem muito grande. Reduza o tamanho e tente novamente.", code: "IMAGE_TOO_LARGE" });
+      return res.status(413).json({
+        error: "Imagem muito grande. Reduza o tamanho e tente novamente.",
+        code: "IMAGE_TOO_LARGE",
+        retryable: false
+      });
     }
 
     const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
@@ -101,19 +250,30 @@ export default async function handler(req, res) {
     - "horizontal": avalie pintura no chão entre "Bom", "Regular", "Ruim" ou "Inexistente". Se false, deixe "".
     - "observacoes": se true, descreva o estado da lombada. Se false, descreva o que aparece na foto e avise que nenhuma lombada foi identificada.`;
 
-    etapa = "gemini";\n    const dados = await gerarUmaVez({
+    etapa = "gemini";
+    const dados = await gerarComRecuperacao({
       model: "gemini-3.6-flash",
       contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
       config: { responseMimeType: "application/json" }
-    });
-    console.info("Análise de imagem concluída:", { etapa: "concluida", duracaoMs: Date.now() - inicio });\n    return res.status(200).json(dados);
+    }, { inicio });
+
+    return res.status(200).json(dados);
   } catch (error) {
-    const status = Number(error && error.status) || 500;
-    console.error("Erro na análise de imagem:", { etapa, status, message: error && error.message, duracaoMs: Date.now() - inicio });
+    const status = statusDoErro(error) || 500;
+    const retryable = erroTemporario(error);
+    console.error("Erro na análise de imagem:", {
+      etapa,
+      status,
+      codigo: error && error.code || null,
+      message: error && error.message || "Erro desconhecido",
+      duracaoTotalMs: Date.now() - inicio,
+      retryable
+    });
+
     return res.status(status).json({
-      error: error && error.message || "Não foi possível concluir a análise da imagem.",
-      code: status === 429 ? "AI_RATE_LIMIT" : status === 503 ? "AI_UNAVAILABLE" : status === 504 ? "AI_TIMEOUT" : "AI_ERROR",
-      retryable: [408, 429, 500, 502, 503, 504].includes(status)
+      error: error && error.message || mensagemErro(status),
+      code: error && error.code || (status === 429 ? "AI_RATE_LIMIT" : status === 503 ? "AI_UNAVAILABLE" : status === 504 ? "AI_TIMEOUT" : "AI_ERROR"),
+      retryable
     });
   }
 }
