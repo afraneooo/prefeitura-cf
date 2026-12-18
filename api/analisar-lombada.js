@@ -2,7 +2,9 @@ import { GoogleGenAI } from "@google/genai";
 const SUPABASE_URL = "https://vqufgtnqislhafwdtunx.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const AI_TIMEOUT_MS = 45000;
+const AUTH_TIMEOUT_MS = 10000;
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: AI_TIMEOUT_MS } });
 
 function statusDoErro(error) {
   const raw = error && (error.status || error.statusCode || error.code);
@@ -22,43 +24,28 @@ function mensagemErro(status) {
   return "Não foi possível concluir a análise da imagem. Tente novamente.";
 }
 
-async function gerarComRetentativa(payload) {
-  let ultimoErro;
-  for (let tentativa = 0; tentativa <= 2; tentativa++) {
-    try {
-      const response = await ai.models.generateContent(payload);
-      const texto = response && response.text;
-      if (!texto || !String(texto).trim()) {
-        const erro = new Error("A IA retornou uma resposta vazia.");
-        erro.status = 502;
-        throw erro;
-      }
-      let dados;
-      try { dados = JSON.parse(texto); }
-      catch (e) {
-        const erro = new Error("A IA retornou uma resposta que não pôde ser interpretada.");
-        erro.status = 502;
-        throw erro;
-      }
-      if (!dados || typeof dados !== "object" || typeof dados.lombada_detectada !== "boolean") {
-        const erro = new Error("A resposta da IA veio incompleta.");
-        erro.status = 502;
-        throw erro;
-      }
-      return dados;
-    } catch (error) {
-      ultimoErro = error;
-      const status = statusDoErro(error);
-      const temporario = [408, 429, 500, 502, 503, 504].includes(status);
-      if (!temporario || tentativa === 2) break;
-      const espera = 800 * Math.pow(2, tentativa) + Math.floor(Math.random() * 350);
-      await new Promise(resolve => setTimeout(resolve, espera));
-    }
+async function gerarUmaVez(payload) {
+  // Uma única chamada por requisição: evita acumular retries até o timeout da Vercel.
+  const response = await ai.models.generateContent(payload);
+  const texto = response && response.text;
+  if (!texto || !String(texto).trim()) {
+    const erro = new Error("A IA retornou uma resposta vazia.");
+    erro.status = 502;
+    throw erro;
   }
-  const status = statusDoErro(ultimoErro);
-  const erroFinal = new Error(mensagemErro(status));
-  erroFinal.status = status === 429 ? 429 : status === 408 || status === 504 ? 504 : status === 502 || status === 503 ? 503 : status === 400 || status === 401 || status === 403 ? status : 500;
-  throw erroFinal;
+  let dados;
+  try { dados = JSON.parse(texto); }
+  catch {
+    const erro = new Error("A IA retornou uma resposta que não pôde ser interpretada.");
+    erro.status = 502;
+    throw erro;
+  }
+  if (!dados || typeof dados !== "object" || typeof dados.lombada_detectada !== "boolean") {
+    const erro = new Error("A resposta da IA veio incompleta.");
+    erro.status = 502;
+    throw erro;
+  }
+  return dados;
 }
 
 export default async function handler(req, res) {
@@ -114,15 +101,15 @@ export default async function handler(req, res) {
     - "horizontal": avalie pintura no chão entre "Bom", "Regular", "Ruim" ou "Inexistente". Se false, deixe "".
     - "observacoes": se true, descreva o estado da lombada. Se false, descreva o que aparece na foto e avise que nenhuma lombada foi identificada.`;
 
-    const dados = await gerarComRetentativa({
+    etapa = "gemini";\n    const dados = await gerarUmaVez({
       model: "gemini-3.6-flash",
       contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
       config: { responseMimeType: "application/json" }
     });
-    return res.status(200).json(dados);
+    console.info("Análise de imagem concluída:", { etapa: "concluida", duracaoMs: Date.now() - inicio });\n    return res.status(200).json(dados);
   } catch (error) {
     const status = Number(error && error.status) || 500;
-    console.error("Erro na análise de imagem:", { status, message: error && error.message });
+    console.error("Erro na análise de imagem:", { etapa, status, message: error && error.message, duracaoMs: Date.now() - inicio });
     return res.status(status).json({
       error: error && error.message || "Não foi possível concluir a análise da imagem.",
       code: status === 429 ? "AI_RATE_LIMIT" : status === 503 ? "AI_UNAVAILABLE" : status === 504 ? "AI_TIMEOUT" : "AI_ERROR",
