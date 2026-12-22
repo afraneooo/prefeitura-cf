@@ -53,8 +53,8 @@ function erroTemporario(error) {
 function detalhesErroGemini(error) {
   const message = String(error && error.message || "");
   const retryMatch =
-    message.match(/retryDelay["']?\\s*[:=]\\s*["']?(\\d+(?:\\.\\d+)?)\\s*s/i) ||
-    message.match(/retry in\\s+(\\d+(?:\\.\\d+)?)\\s*s/i);
+    message.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\\.\d+)?)\s*s/i) ||
+    message.match(/retry in\s+(\d+(?:\\.\d+)?)\s*s/i);
   const retryDelayMs = retryMatch ? Math.ceil(Number(retryMatch[1]) * 1000) : null;
   const quotaDiaria = /per day|daily|requests per day|rpd|generate_content_free_tier_requests/i.test(message);
   const quotaPorMinuto = /per minute|rpm|requests per minute/i.test(message);
