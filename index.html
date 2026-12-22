@@ -522,11 +522,35 @@
 <div class="modal-actions"><button type="button" id="skipMeasuresBtn">Preencher depois</button><button type="button" class="primary" id="applyMeasuresBtn">Aplicar medidas</button></div>
 </div></div><div class="toast" id="toast" hidden></div>
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">\n<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">\n<script>
+  // Carrega o SDK de autenticação com fallback entre CDNs.
+  window.__supabaseClientReady = new Promise((resolve) => {
+    if(window.supabase && typeof window.supabase.createClient === "function"){
+      resolve(true);
+      return;
+    }
+    const sources = [
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1",
+      "https://unpkg.com/@supabase/supabase-js@2.120.1"
+    ];
+    const loadSource = (index) => {
+      if(index >= sources.length){ resolve(false); return; }
+      const script = document.createElement("script");
+      script.src = sources[index];
+      script.onload = () => {
+        if(window.supabase && typeof window.supabase.createClient === "function") resolve(true);
+        else loadSource(index + 1);
+      };
+      script.onerror = () => loadSource(index + 1);
+      document.head.appendChild(script);
+    };
+    loadSource(0);
+  });
+</script>\n<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
-(function(){
+(async function(){
   const MYMAPS_BASE = "https://www.google.com/maps/d/u/0/edit?mid=1KYgr_nsz4848-0uWPvkg8YCXg5ysio4";
   const DRIVE_UPLOAD_URL = "https://script.google.com/macros/s/AKfycbyzZzGG1nWZfCDcl2oiU10xr7tUP75se40ECyKYrkV9zvtxAWwJGYWfFtUGBxZkRz2K/exec";
   const AI_ENDPOINT = "/api/analisar-lombada";
@@ -1894,6 +1918,34 @@
   const AUTH_FLOW_TYPE = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type");
   const SUPABASE_URL = "https://vqufgtnqislhafwdtunx.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12";
+  const supabaseLibraryReady = await window.__supabaseClientReady;
+  if(!supabaseLibraryReady){
+    const libraryError = "Não foi possível carregar o componente de autenticação. Verifique sua conexão e atualize a página.";
+    $("loginError").textContent = libraryError;
+    $("loginError").hidden = false;
+    $("requestAccessBtn").addEventListener("click", () => {
+      $("authScreen").hidden = true;
+      $("registerScreen").hidden = false;
+    });
+    $("forgotPasswordBtn").addEventListener("click", () => {
+      $("authScreen").hidden = true;
+      $("recoveryScreen").hidden = false;
+    });
+    $("backToLoginFromRegister").addEventListener("click", () => {
+      $("registerScreen").hidden = true;
+      $("authScreen").hidden = false;
+    });
+    $("backToLoginBtn").addEventListener("click", () => {
+      $("recoveryScreen").hidden = true;
+      $("authScreen").hidden = false;
+    });
+    $("loginForm").addEventListener("submit", event => {
+      event.preventDefault();
+      $("loginError").textContent = libraryError;
+      $("loginError").hidden = false;
+    });
+    return;
+  }
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let activeUserId = null;
   let activeRole = null;
