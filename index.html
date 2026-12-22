@@ -1368,7 +1368,10 @@
   function initInspectionMap(){
     if(leafletMap) return;
     if(!window.L){toast("A biblioteca do mapa não carregou. Atualize a página.",6000);return;}
-    leafletMap=L.map("inspectionMap").setView([-22.89,-42.0    // Localização contínua do fiscal: o navegador atualiza o GPS enquanto a aba do mapa está aberta.
+    leafletMap=L.map("inspectionMap").setView([-22.89,-42.04],13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(leafletMap);
+
+    // Controle para centralizar o mapa na localização atual do fiscal.
     const locateControl=L.control({position:"topright"});
     locateControl.onAdd=function(map){
       const container=L.DomUtil.create("div","leaflet-bar leaflet-control map-locate-control");
@@ -1392,10 +1395,6 @@
         iniciarRastreamentoLocalizacao(true);
       });
       L.DomEvent.disableClickPropagation(container);
-      L.DomEvent.disableScrollPropagation(container);
-      return container;
-    };
-    locateControl.addTo(leafletMap);kPropagation(container);
       L.DomEvent.disableScrollPropagation(container);
       return container;
     };
