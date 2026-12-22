@@ -1365,11 +1365,78 @@
     }
     if(vinculados||ambiguos||falhas) toast("Vínculos do mapa: "+vinculados+" associados; "+ambiguos+" casos ambíguos; "+semCorrespondencia+" sem ponto correspondente"+(falhas?"; "+falhas+" falha(s)":"")+". Nenhum ponto foi criado automaticamente.",10000);
   }
+  function kmlGeometryToGeoJSON(element){
+    const children=Array.from(element.children||[]);
+    const child=(node,name)=>Array.from(node.children||[]).find(el=>el.localName===name);
+    const descendants=(node,name)=>Array.from(node.getElementsByTagNameNS("*",name));
+    const coordinates=node=>{
+      const el=descendants(node,"coordinates")[0];
+      if(!el)return [];
+      return el.textContent.trim().split(/\s+/).map(pair=>{
+        const values=pair.split(",").map(Number);
+        return values.length>=2&&Number.isFinite(values[0])&&Number.isFinite(values[1])?[values[0],values[1]]:null;
+      }).filter(Boolean);
+    };
+    if(element.localName==="Polygon"){
+      const outer=child(element,"outerBoundaryIs");
+      if(!outer||!descendants(outer,"coordinates")[0])return null;
+      const rings=[coordinates(outer)];
+      for(const inner of children.filter(el=>el.localName==="innerBoundaryIs"))rings.push(coordinates(inner));
+      return {type:"Polygon",coordinates:rings.filter(ring=>ring.length>=4)};
+    }
+    if(element.localName==="LineString"){
+      const line=coordinates(element);
+      return line.length>=2?{type:"LineString",coordinates:line}:null;
+    }
+    if(element.localName==="MultiGeometry"){
+      const geometries=children.map(kmlGeometryToGeoJSON).filter(Boolean);
+      if(!geometries.length)return null;
+      return geometries.length===1?geometries[0]:{type:"GeometryCollection",geometries};
+    }
+    return null;
+  }
+  function carregarZonasDelimitadas(){
+    const kmlUrl="./2301%20-%20Localiza%C3%A7%C3%A3o%20de%20Ondula%C3%A7%C3%A3o%20Transversal.kml";
+    fetch(kmlUrl).then(response=>{
+      if(!response.ok)throw new Error("HTTP "+response.status);
+      return response.text();
+    }).then(source=>{
+      const xml=new DOMParser().parseFromString(source,"application/xml");
+      if(xml.getElementsByTagName("parsererror").length)throw new Error("KML inválido");
+      const placemarks=Array.from(xml.getElementsByTagNameNS("*","Placemark"));
+      const features=[];
+      placemarks.forEach(placemark=>{
+        const name=Array.from(placemark.children).find(el=>el.localName==="name")?.textContent?.trim()||"Zona delimitada";
+        const description=Array.from(placemark.children).find(el=>el.localName==="description")?.textContent?.trim()||"";
+        Array.from(placemark.children).filter(el=>["Polygon","MultiGeometry","LineString"].includes(el.localName)).forEach(element=>{
+          const geometry=kmlGeometryToGeoJSON(element);
+          if(geometry)features.push({type:"Feature",properties:{name,description},geometry});
+        });
+      });
+      if(!features.length)throw new Error("Nenhuma delimitação encontrada");
+      inspectionZonesLayer=L.geoJSON({type:"FeatureCollection",features},{
+        style:feature=>feature.geometry.type==="LineString"
+          ?{color:"#b45309",weight:3,opacity:.85}
+          :{color:"#245b8f",weight:2,opacity:.8,fillColor:"#60a5fa",fillOpacity:.09},
+        onEachFeature:(feature,layer)=>{
+          if(feature.properties?.name)layer.bindTooltip(feature.properties.name,{sticky:true});
+        }
+      }).addTo(leafletMap);
+      L.control.layers(null,{"Zonas delimitadas":inspectionZonesLayer},{collapsed:true,position:"topright"}).addTo(leafletMap);
+      inspectionZonesLayer.bringToBack();
+      console.info("Zonas delimitadas carregadas:",features.length);
+    }).catch(error=>{
+      console.error("Não foi possível carregar as zonas delimitadas:",error);
+      toast("Não foi possível carregar as delimitações das zonas. O restante mapa continua disponível.",7000);
+    });
+  }
+
   function initInspectionMap(){
     if(leafletMap) return;
     if(!window.L){toast("A biblioteca do mapa não carregou. Atualize a página.",6000);return;}
     leafletMap=L.map("inspectionMap").setView([-22.89,-42.04],13);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(leafletMap);
+    carregarZonasDelimitadas();
 
     // Controle para centralizar o mapa na localização atual do fiscal.
     const locateControl=L.control({position:"topright"});
@@ -2066,6 +2133,7 @@
     if(uploaded === matches.length && failed === 0) $("legacyPhotosImportBtn").hidden = true;
     toast("Migração: " + uploaded + " foto(s) concluída(s), " + failed + " falha(s).",9000);
   });
+  let inspectionZonesLayer = null;
   let mapPoints = [];
   let leafletMap = null;
   let mapMarkers = [];
