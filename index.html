@@ -97,6 +97,8 @@
     .leaflet-popup-content{font-family:var(--font-body);font-size:13px}
     .map-locate-control button{width:36px;height:36px;border:0;background:#fff;color:#1d4ed8;font-size:25px;line-height:32px;font-weight:700;cursor:pointer}
     .map-locate-control button:disabled{opacity:.55;cursor:wait}
+    .user-position-icon{background:transparent;border:0}
+    .user-position-icon svg{display:block;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
     @media(max-width:900px){#mapView{grid-template-columns:1fr}#inspectionMap{height:58vh;min-height:380px}.map-side{display:grid;grid-template-columns:1fr 1fr}}
     @media(max-width:560px){.map-side{grid-template-columns:1fr}}
 
@@ -1342,49 +1344,34 @@
   function initInspectionMap(){
     if(leafletMap) return;
     if(!window.L){toast("A biblioteca do mapa não carregou. Atualize a página.",6000);return;}
-    leafletMap=L.map("inspectionMap").setView([-22.89,-42.04],13);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; OpenStreetMap'}).addTo(leafletMap);
-
-    // Controle para centralizar o mapa na localização atual do fiscal.
+    leafletMap=L.map("inspectionMap").setView([-22.89,-42.0    // Localização contínua do fiscal: o navegador atualiza o GPS enquanto a aba do mapa está aberta.
     const locateControl=L.control({position:"topright"});
     locateControl.onAdd=function(map){
       const container=L.DomUtil.create("div","leaflet-bar leaflet-control map-locate-control");
       const button=L.DomUtil.create("button","",container);
+      userLocateButton=button;
       button.type="button";
       button.textContent="◎";
-      button.title="Ir para minha localização";
-      button.setAttribute("aria-label","Ir para minha localização");
+      button.title="Centralizar na minha localização";
+      button.setAttribute("aria-label","Centralizar na minha localização");
       button.addEventListener("click",()=>{
         if(!navigator.geolocation){
           toast("Este navegador não oferece acesso à localização.",6000);
           return;
         }
+        if(userPositionMarker){
+          map.setView(userPositionMarker.getLatLng(),18,{animate:true});
+          return;
+        }
         button.disabled=true;
         button.textContent="…";
-        navigator.geolocation.getCurrentPosition(position=>{
-          const lat=position.coords.latitude,lon=position.coords.longitude;
-          map.setView([lat,lon],18,{animate:true});
-          if(userLocationLayer) map.removeLayer(userLocationLayer);
-          userLocationLayer=L.layerGroup([
-            L.circle([lat,lon],{radius:Math.max(position.coords.accuracy||0,10),color:"#2563eb",weight:1,fillOpacity:0.08}),
-            L.circleMarker([lat,lon],{radius:8,color:"#fff",weight:3,fillColor:"#2563eb",fillOpacity:1})
-              .bindTooltip("Você está aqui",{permanent:false,direction:"top"})
-          ]).addTo(map);
-          button.disabled=false;
-          button.textContent="◎";
-          toast("Mapa centralizado na sua localização atual.");
-        },error=>{
-          button.disabled=false;
-          button.textContent="◎";
-          const message=error.code===1
-            ?"Permita o acesso à localização nas configurações do navegador."
-            :error.code===2
-              ?"Não foi possível determinar sua localização. Verifique o GPS."
-              :"A localização demorou demais. Tente novamente.";
-          toast(message,7000);
-        },{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+        iniciarRastreamentoLocalizacao(true);
       });
       L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.disableScrollPropagation(container);
+      return container;
+    };
+    locateControl.addTo(leafletMap);kPropagation(container);
       L.DomEvent.disableScrollPropagation(container);
       return container;
     };
@@ -1397,6 +1384,51 @@
     renderMapMarkers();
     if(mapPoints.length){const bounds=L.latLngBounds(mapPoints.map(p=>[p.latitude,p.longitude]));if(bounds.isValid())leafletMap.fitBounds(bounds.pad(0.08),{maxZoom:16});}
     setTimeout(()=>leafletMap.invalidateSize(),150);
+  }
+  function atualizarMarcadorUsuario(position,centralizar=false){
+    if(!leafletMap||!window.L)return;
+    const latlng=[position.coords.latitude,position.coords.longitude];
+    const accuracy=Math.max(Number(position.coords.accuracy)||0,5);
+    if(!userPositionMarker){
+      const personIcon=L.divIcon({
+        className:"user-position-icon",
+        html:'<svg width="38" height="46" viewBox="0 0 38 46" aria-hidden="true"><path d="M19 2C9.6 2 2 9.6 2 19c0 12.2 17 25 17 25s17-12.8 17-25C36 9.6 28.4 2 19 2Z" fill="#2563eb" stroke="#fff" stroke-width="2.5"/><circle cx="19" cy="13" r="4" fill="#fff"/><path d="M19 18v9m0-6-5 5m5-5 5 5m-5 1-4 6m4-6 4 6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        iconSize:[38,46],iconAnchor:[19,44]
+      });
+      userPositionMarker=L.marker(latlng,{icon:personIcon,zIndexOffset:1000,interactive:false})
+        .bindTooltip("Você está aqui",{direction:"top",offset:[0,-40]})
+        .addTo(leafletMap);
+      userAccuracyCircle=L.circle(latlng,{radius:accuracy,color:"#2563eb",weight:1,fillColor:"#3b82f6",fillOpacity:.12,interactive:false}).addTo(leafletMap);
+    }else{
+      userPositionMarker.setLatLng(latlng);
+      userAccuracyCircle.setLatLng(latlng);
+      userAccuracyCircle.setRadius(accuracy);
+    }
+    if(centralizar)leafletMap.setView(latlng,18,{animate:true});
+    if(userLocateButton){userLocateButton.disabled=false;userLocateButton.textContent="◎";}
+  }
+  function iniciarRastreamentoLocalizacao(centralizarNaPrimeira=false){
+    if(!navigator.geolocation||!leafletMap)return;
+    if(userLocationWatchId!==null)return;
+    let primeira=true;
+    userLocationWatchId=navigator.geolocation.watchPosition(position=>{
+      atualizarMarcadorUsuario(position,centralizarNaPrimeira&&primeira);
+      primeira=false;
+    },error=>{
+      if(userLocateButton){userLocateButton.disabled=false;userLocateButton.textContent="◎";}
+      const message=error.code===1
+        ?"Permita o acesso à localização nas configurações do navegador."
+        :error.code===2
+          ?"Não foi possível determinar sua localização. Verifique o GPS."
+          :"A localização demorou demais. O GPS continuará tentando atualizar.";
+      toast(message,7000);
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:3000});
+  }
+  function pararRastreamentoLocalizacao(){
+    if(userLocationWatchId!==null&&navigator.geolocation){
+      navigator.geolocation.clearWatch(userLocationWatchId);
+      userLocationWatchId=null;
+    }
   }
   function registroDoPonto(p){
     const exato=records.find(r=>r.mymapsPointKey===p.point_key);
@@ -1579,7 +1611,11 @@
   function mostrarAbaMapa(mapa){
     $("mapView").hidden=!mapa;$("listView").hidden=mapa;
     $("showMapTab").classList.toggle("active",mapa);$("showListTab").classList.toggle("active",!mapa);
-    if(mapa){initInspectionMap();setTimeout(()=>leafletMap&&leafletMap.invalidateSize(),100);}
+    if(mapa){
+      initInspectionMap();
+      setTimeout(()=>leafletMap&&leafletMap.invalidateSize(),100);
+      iniciarRastreamentoLocalizacao(false);
+    }else pararRastreamentoLocalizacao();
   }
   $("showMapTab").addEventListener("click",()=>mostrarAbaMapa(true));
   $("showListTab").addEventListener("click",()=>mostrarAbaMapa(false));
@@ -1983,6 +2019,10 @@
   let leafletMap = null;
   let mapMarkers = [];
   let userLocationLayer = null;
+  let userPositionMarker = null;
+  let userAccuracyCircle = null;
+  let userLocationWatchId = null;
+  let userLocateButton = null;
   let selectedMapPoint = null;
   let mapPointIsNew = false;
   let mapPlacementMode = false;
