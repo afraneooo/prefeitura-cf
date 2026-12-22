@@ -301,7 +301,7 @@ export default async function handler(req, res) {
 
     etapa = "gemini";
     const dados = await gerarComRecuperacao({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.5-flash-lite",
       contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
       config: { responseMimeType: "application/json" }
     }, { inicio });
