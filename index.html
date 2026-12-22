@@ -1423,7 +1423,7 @@
         }
       }).addTo(leafletMap);
       L.control.layers(null,{"Zonas delimitadas":inspectionZonesLayer},{collapsed:true,position:"topright"}).addTo(leafletMap);
-      inspectionZonesLayer.bringToBack();
+      inspectionZonesLayer.eachLayer(layer=>{if(typeof layer.bringToBack==='function')layer.bringToBack();});
       console.info("Zonas delimitadas carregadas:",features.length);
     }).catch(error=>{
       console.error("Não foi possível carregar as zonas delimitadas:",error);
