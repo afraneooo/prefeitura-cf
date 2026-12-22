@@ -250,7 +250,7 @@
       <div class="auth-card-head"><span class="auth-eyebrow">ÁREA RESTRITA</span><h2>Acessar o sistema</h2><p>Entre com o e-mail e a senha cadastrados por você.</p></div>
       <form id="loginForm" novalidate>
         <label>E-mail
-          <input id="loginEmail" type="email" autocomplete="username" required placeholder="seu.email@gmail.com">
+          <input id="loginEmail" type="email" autocomplete="email" required placeholder="seu.email@gmail.com">
         </label>
         <label>Senha
           <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
@@ -2030,11 +2030,15 @@
   let mapSuggestedId = "";
 
   function showLogin(message){
+    // Preserve the email across auth-state transitions (e.g. SIGNED_OUT)
+    // so mobile users do not have to retype it after a failed session check.
+    const rememberedEmail = $("loginEmail").value;
     $("appShell").hidden = true;
     $("authScreen").hidden = false;
     $("registerScreen").hidden = true;
     $("recoveryScreen").hidden = true;
     $("setPasswordScreen").hidden = true;
+    $("loginEmail").value = rememberedEmail;
     $("loginPassword").value = "";
     $("loginError").textContent = message || "";
     $("loginError").hidden = !message;
