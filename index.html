@@ -1292,8 +1292,10 @@
         try { dados = await res.json(); }
         catch(err) { throw new Error("O servidor de IA respondeu em formato inválido (HTTP " + res.status + ")."); }
         if(!res.ok || !dados || dados.error) {
-          const erro = new Error(dados && dados.error ? dados.error : "Falha na análise (HTTP " + res.status + ").");
+          const codigo = dados && dados.code ? " [" + dados.code + "]" : "";
+          const erro = new Error((dados && dados.error ? dados.error : "Falha na análise") + " (HTTP " + res.status + ")" + codigo);
           erro.status = res.status;
+          erro.code = dados && dados.code || null;
           throw erro;
         }
         if(typeof dados.lombada_detectada !== "boolean") {

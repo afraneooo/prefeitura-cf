@@ -5,12 +5,17 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_UWpJW44sGMcXicLqfDWf-w_koZpQx12
 
 const AI_TIMEOUT_MS = 50000;
 const AUTH_TIMEOUT_MS = 10000;
+// Duas chamadas no máximo: a original e uma recuperação controlada.
 const AI_MAX_ATTEMPTS = 2;
-const RETRY_DELAY_MS = 900;
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { timeout: AI_TIMEOUT_MS }
+  // Desativa retries internos para evitar tentativas duplicadas e imprevisíveis.
+  // A recuperação é controlada abaixo, com política diferente para 429 e 503.
+  httpOptions: {
+    timeout: AI_TIMEOUT_MS,
+    retryOptions: { attempts: 1 }
+  }
 });
 
 function statusDoErro(error) {
@@ -45,9 +50,50 @@ function erroTemporario(error) {
   return status === 0 && /ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|fetch failed|socket hang up|network error|timeout|timed out/i.test(message);
 }
 
+function detalhesErroGemini(error) {
+  const message = String(error && error.message || "");
+  const retryMatch =
+    message.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)\s*s/i) ||
+    message.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i);
+  const retryDelayMs = retryMatch ? Math.ceil(Number(retryMatch[1]) * 1000) : null;
+  const quotaDiaria = /per day|daily|requests per day|rpd|generate_content_free_tier_requests/i.test(message);
+  const quotaPorMinuto = /per minute|rpm|requests per minute/i.test(message);
+  return { retryDelayMs, quotaDiaria, quotaPorMinuto };
+}
+
+function esperaAntesDeRepetir(error) {
+  const status = statusDoErro(error);
+  const detalhes = detalhesErroGemini(error);
+
+  // Quota diária não se recupera repetindo a chamada; evita consumir tentativas.
+  if (status === 429) {
+    if (detalhes.quotaDiaria) return 0;
+    // Só repete 429 se o Google informar uma janela curta e explícita.
+    return detalhes.retryDelayMs !== null && detalhes.retryDelayMs <= 5000
+      ? Math.max(1000, detalhes.retryDelayMs)
+      : 0;
+  }
+
+  // 503/502 normalmente indicam sobrecarga do serviço, não erro da imagem.
+  if (status === 503 || status === 502) return 1600 + Math.floor(Math.random() * 700);
+  if (status === 408 || status === 504 || status === 0) return 1000 + Math.floor(Math.random() * 500);
+  return 0;
+}
+
+function classificacaoErroGemini(error) {
+  const status = statusDoErro(error);
+  const detalhes = detalhesErroGemini(error);
+  if (status === 429 && detalhes.quotaDiaria) return "quota_diaria";
+  if (status === 429 && detalhes.quotaPorMinuto) return "limite_por_minuto";
+  if (status === 429) return "quota_ou_limite_nao_identificado";
+  if (status === 503 || status === 502) return "sobrecarga_temporaria";
+  if (status === 504 || status === 408) return "tempo_limite";
+  return "falha_de_rede_ou_provedor";
+}
+
 function mensagemErro(status) {
-  if (status === 429) return "A IA atingiu temporariamente o limite de requisições. Aguarde um pouco e tente novamente.";
-  if (status === 503 || status === 502) return "O serviço de IA está temporariamente sobrecarregado. Tente novamente em instantes.";
+  if (status === 429) return "O Gemini atingiu um limite de uso. Aguarde a renovação da quota ou o intervalo indicado no AI Studio antes de tentar novamente.";
+  if (status === 503 || status === 502) return "O Gemini está temporariamente sobrecarregado. Tente novamente em alguns instantes.";
   if (status === 504 || status === 408) return "A análise demorou mais que o esperado e expirou. Tente novamente.";
   if (status === 400) return "A imagem ou os parâmetros enviados não foram aceitos pela IA.";
   if (status === 401 || status === 403) return "A configuração ou a autorização do serviço de IA precisa ser verificada.";
@@ -94,22 +140,25 @@ async function gerarComRecuperacao(payload, contexto) {
     } catch (error) {
       ultimoErro = error;
       const status = statusDoErro(error);
-      const podeTentarNovamente = erroTemporario(error) && tentativa < AI_MAX_ATTEMPTS;
+      const esperaMs = tentativa < AI_MAX_ATTEMPTS ? esperaAntesDeRepetir(error) : 0;
+      const podeTentarNovamente = erroTemporario(error) && esperaMs > 0;
 
       console.error("Falha na tentativa de análise por IA:", {
         etapa: "gemini",
         tentativa,
         limiteTentativas: AI_MAX_ATTEMPTS,
         status: status || 500,
+        classificacao: classificacaoErroGemini(error),
         codigo: error && error.code || null,
-        message: error && error.message || "Erro desconhecido",
+        retryDelayInformadoMs: detalhesErroGemini(error).retryDelayMs,
         duracaoTentativaMs: Date.now() - inicioTentativa,
         duracaoTotalMs: Date.now() - contexto.inicio,
-        novaTentativa: podeTentarNovamente
+        novaTentativa: podeTentarNovamente,
+        esperaAntesDaNovaTentativaMs: podeTentarNovamente ? esperaMs : 0
       });
 
       if (!podeTentarNovamente) break;
-      await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * tentativa));
+      await new Promise(resolve => setTimeout(resolve, esperaMs));
     }
   }
 
@@ -252,7 +301,7 @@ export default async function handler(req, res) {
 
     etapa = "gemini";
     const dados = await gerarComRecuperacao({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.5-flash-lite",
       contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
       config: { responseMimeType: "application/json" }
     }, { inicio });
