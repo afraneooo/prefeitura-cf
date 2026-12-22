@@ -356,7 +356,7 @@ export default async function handler(req, res) {
         config: { responseMimeType: "application/json" }
       }, { inicio });
     } catch (geminiError) {
-      if (!process.env.OPENAI_API_KEY) throw geminiError;
+      if (!erroTemporario(geminiError) || !process.env.OPENAI_API_KEY) throw geminiError;
 
       console.warn("Gemini não concluiu a análise; acionando provedor alternativo:", {
         provedor: "gemini",
