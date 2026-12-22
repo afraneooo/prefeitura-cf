@@ -640,19 +640,6 @@
     return 6371000 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
   }
 
-  function localizarNoMyMaps(lat, lon){
-    let melhor = null;
-    for(const p of KML_POINTS){
-      const d = distanciaMetros(lat, lon, p.lat, p.lon);
-      if(!melhor || d < melhor.distancia) melhor = { ...p, distancia:d };
-    }
-    return melhor && melhor.distancia <= 30 ? melhor : null;
-  }
-
-  function chavePontoMyMaps(p){
-    return `mymaps:${p.id}:${Number(p.lat).toFixed(6)}:${Number(p.lon).toFixed(6)}`;
-  }
-
   function idArquivoFoto(){
     const id = $("f-num").value.trim() || "lombada";
     if(!pontoMyMapsAtual){
@@ -663,24 +650,6 @@
     return repetidos
       ? `${id}_${pontoMyMapsAtual.lat.toFixed(5)}_${pontoMyMapsAtual.lon.toFixed(5)}`
       : id;
-  }
-
-  function aplicarPontoMyMaps(p){
-    pontoMyMapsAtual = { ...p, key: chavePontoMyMaps(p) };
-    const existente = records.find(r =>
-      r.mymapsPointKey === pontoMyMapsAtual.key ||
-      (!r.mymapsPointKey && r.coords &&
-        distanciaMetros(r.coords.lat, r.coords.lon, p.lat, p.lon) <= 12)
-    );
-    activeRecordKey = editingKey || (existente && existente.key) || pontoMyMapsAtual.key;
-    $("f-num").value = p.id;
-    if(p.bairro) $("f-bairro").value = p.bairro;
-    if(p.logradouro) $("f-log").value = p.logradouro;
-    if(p.tipo) $("f-tipo").value = p.tipo;
-    if(p.vertical) $("f-vert").value = p.vertical === "Não Possui" ? "Inexistente" : p.vertical;
-    if(p.horizontal) $("f-hor").value = p.horizontal === "Não Possui" ? "Inexistente" : p.horizontal;
-    $("mymapsMatchText").textContent =
-      `✓ My Maps: ${p.id} · ${Math.round(p.distancia)} m do ponto cadastrado${existente ? " · registro existente" : ""}`;
   }
 
   function carimbarHorarioNaFoto(img, horaStr){
@@ -1174,7 +1143,7 @@
     const pontoSelecionadoMapa = selectedMapPoint;
     if(!pontoSelecionadoMapa){pontoMyMapsAtual=null;coordsAtual=null;}
     $("mymapsMatchText").textContent = "";
-    toast(pontoSelecionadoMapa ? `Foto vinculada ao ponto ${pontoSelecionadoMapa.mymaps_id||pontoSelecionadoMapa.nome}.` : `Hora ${horaAtual} gravada. Obtendo GPS e procurando no My Maps...`,7000);
+    toast(pontoSelecionadoMapa ? `Foto vinculada ao ponto ${pontoSelecionadoMapa.mymaps_id||pontoSelecionadoMapa.nome}.` : `Hora ${horaAtual} gravada. Obtendo localização GPS...`,7000);
 
     const gpsTask = new Promise((resolve) => {
       if(pontoSelecionadoMapa){
@@ -1187,15 +1156,10 @@
         const lat = position.coords.latitude;
         const lon = position.coords.longitude;
         coordsAtual = { lat, lon };
-        const ponto = localizarNoMyMaps(lat, lon);
-        if(ponto){
-          aplicarPontoMyMaps(ponto);
-          atualizarLinkMapa(lat, lon, ponto.id);
-          toast(`Lombada ${ponto.id} identificada no My Maps (${Math.round(ponto.distancia)} m).`);
-        } else {
-          atualizarLinkMapa(lat, lon, null);
-          $("mymapsMatchText").textContent = "Nenhum ponto do My Maps encontrado em até 30 m. ID manual necessário.";
-        }
+        // Cadastro iniciado pela câmera é sempre tratado como uma nova lombada.
+        // Não associar automaticamente pontos existentes pela proximidade do GPS.
+        atualizarLinkMapa(lat, lon, null);
+        $("mymapsMatchText").textContent = "Nova lombada: localização GPS registrada. Informe o ID manualmente.";
 
         try{
           const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1&lat=${lat}&lon=${lon}`);
@@ -1209,14 +1173,14 @@
           }
         }catch(err){}
 
-        // Sem correspondência no My Maps: oferecer o cadastro do ponto novo
-        // usando as coordenadas do GPS, mas somente após confirmação do fiscal.
-        if(!ponto){
+        // Oferecer a criação explícita de um novo ponto usando o GPS,
+        // sem procurar ou reutilizar lombadas existentes por proximidade.
+        {
           try{
             const accuracy=Math.round(Number(position.coords.accuracy)||0);
             const localizacao=lat.toFixed(6)+", "+lon.toFixed(6);
             const confirmar=confirm(
-              "Nenhuma lombada cadastrada foi encontrada em até 30 m.\n\n"+
+              "A localização GPS foi registrada para uma nova lombada.\n\n"+
               "Deseja cadastrar um NOVO ponto no mapa e vincular esta vistoria a ele?\n\n"+
               "Coordenadas GPS: "+localizacao+
               (accuracy?"\nPrecisão estimada: ±"+accuracy+" m":"")+
@@ -1275,7 +1239,7 @@
       mostrarAbaMapa(false);
       $("formTitle").scrollIntoView({block:"start",behavior:"smooth"});
 
-      // Aguarda a identificação GPS/My Maps antes de nomear e enviar a fotografia.
+      // Aguarda a captura da localização GPS antes de nomear e enviar a fotografia.
       await gpsTask;
 
       const {data:authData} = await supabaseClient.auth.getSession();
