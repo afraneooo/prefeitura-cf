@@ -1414,7 +1414,13 @@
         });
       });
       if(!features.length)throw new Error("Nenhuma delimitação encontrada");
+      // As zonas ficam em um pane abaixo dos pontos e não interceptam cliques.
+      const zonesPane=leafletMap.getPane("inspectionZonesPane")||leafletMap.createPane("inspectionZonesPane");
+      zonesPane.style.zIndex="350";
+      zonesPane.style.pointerEvents="none";
       inspectionZonesLayer=L.geoJSON({type:"FeatureCollection",features},{
+        pane:"inspectionZonesPane",
+        interactive:false,
         style:feature=>feature.geometry.type==="LineString"
           ?{color:"#b45309",weight:3,opacity:.85}
           :{color:"#245b8f",weight:2,opacity:.8,fillColor:"#60a5fa",fillOpacity:.09},
