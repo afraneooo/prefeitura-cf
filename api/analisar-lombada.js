@@ -121,6 +121,100 @@ async function gerarComRecuperacao(payload, contexto) {
   );
 }
 
+async function analisarComOpenAI(image, prompt, contexto) {
+  const inicioTentativa = Date.now();
+  const timeout = AbortSignal.timeout(40000);
+  console.info("Iniciando análise de imagem:", { etapa: "openai_fallback", provedor: "openai" });
+
+  let response;
+  try {
+    response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + process.env.OPENAI_API_KEY,
+        "Content-Type": "application/json"
+      },
+      signal: timeout,
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        store: false,
+        input: [{
+          role: "user",
+          content: [
+            { type: "input_text", text: prompt + "\\n\\nResponda usando exatamente o esquema JSON solicitado." },
+            { type: "input_image", image_url: image, detail: "high" }
+          ]
+        }],
+        text: {
+          format: {
+            type: "json_schema",
+            name: "analise_lombada",
+            strict: true,
+            schema: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                lombada_detectada: { type: "boolean" },
+                tipo: { type: "string", enum: ["Tipo A", "Tipo B", "Irregular", ""] },
+                vertical: { type: "string", enum: ["Bom", "Regular", "Ruim", "Inexistente", ""] },
+                horizontal: { type: "string", enum: ["Bom", "Regular", "Ruim", "Inexistente", ""] },
+                observacoes: { type: "string" }
+              },
+              required: ["lombada_detectada", "tipo", "vertical", "horizontal", "observacoes"]
+            }
+          }
+        }
+      })
+    });
+  } catch (error) {
+    const timeoutError = error && (error.name === "AbortError" || error.name === "TimeoutError");
+    throw erroHttp(timeoutError ? 504 : 503,
+      timeoutError ? "A análise pela IA alternativa expirou." : "Falha de conexão com o provedor alternativo de IA.",
+      timeoutError ? "OPENAI_TIMEOUT" : "OPENAI_NETWORK_ERROR");
+  }
+
+  if (!response.ok) {
+    let detalhe = "";
+    try {
+      const body = await response.json();
+      detalhe = body && body.error && body.error.message || "";
+    } catch {}
+    const status = response.status;
+    const code = status === 429 ? "OPENAI_RATE_LIMIT" : status >= 500 ? "OPENAI_UNAVAILABLE" : "OPENAI_REQUEST_ERROR";
+    throw erroHttp(status, detalhe || mensagemErro(status), code);
+  }
+
+  const result = await response.json();
+  const texto = (result.output || [])
+    .flatMap(item => item.content || [])
+    .filter(item => item.type === "output_text")
+    .map(item => item.text || "")
+    .join("\\n");
+
+  if (!texto) throw erroHttp(502, "A IA alternativa retornou uma resposta vazia.", "OPENAI_EMPTY_RESPONSE");
+
+  let dados;
+  try {
+    dados = JSON.parse(texto);
+  } catch {
+    throw erroHttp(502, "A IA alternativa retornou uma resposta inválida.", "OPENAI_INVALID_JSON");
+  }
+
+  if (!dados || typeof dados.lombada_detectada !== "boolean" ||
+      typeof dados.tipo !== "string" || typeof dados.vertical !== "string" ||
+      typeof dados.horizontal !== "string" || typeof dados.observacoes !== "string") {
+    throw erroHttp(502, "A resposta da IA alternativa veio incompleta.", "OPENAI_INCOMPLETE_RESPONSE");
+  }
+
+  console.info("Análise de imagem concluída:", {
+    etapa: "concluida",
+    provedor: "openai",
+    duracaoTentativaMs: Date.now() - inicioTentativa,
+    duracaoTotalMs: Date.now() - contexto.inicio
+  });
+  return dados;
+}
+
 async function fetchComTimeout(url, options, timeoutMs) {
   return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
 }
@@ -250,12 +344,31 @@ export default async function handler(req, res) {
     - "horizontal": avalie pintura no chão entre "Bom", "Regular", "Ruim" ou "Inexistente". Se false, deixe "".
     - "observacoes": se true, descreva o estado da lombada. Se false, descreva o que aparece na foto e avise que nenhuma lombada foi identificada.`;
 
-    etapa = "gemini";
-    const dados = await gerarComRecuperacao({
-      model: "gemini-3.6-flash",
-      contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
-      config: { responseMimeType: "application/json" }
-    }, { inicio });
+    let dados;
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        throw erroHttp(503, "A chave do Gemini não está configurada.", "GEMINI_NOT_CONFIGURED");
+      }
+      etapa = "gemini";
+      dados = await gerarComRecuperacao({
+        model: "gemini-3.6-flash",
+        contents: [prompt, { inlineData: { data: base64Data, mimeType } }],
+        config: { responseMimeType: "application/json" }
+      }, { inicio });
+    } catch (geminiError) {
+      if (!process.env.OPENAI_API_KEY) throw geminiError;
+
+      console.warn("Gemini não concluiu a análise; acionando provedor alternativo:", {
+        provedor: "gemini",
+        status: statusDoErro(geminiError) || 500,
+        codigo: geminiError && geminiError.code || null,
+        duracaoTotalMs: Date.now() - inicio,
+        fallback: "openai"
+      });
+
+      etapa = "openai_fallback";
+      dados = await analisarComOpenAI(image, prompt, { inicio });
+    }
 
     return res.status(200).json(dados);
   } catch (error) {
