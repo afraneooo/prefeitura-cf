@@ -2220,16 +2220,33 @@
     }
     if(sessionStartedFor === session.user.id){ return; }
     sessionStartedFor = session.user.id;
-    const {data:profile,error} = await supabaseClient
-      .from("profiles").select("nome,matricula,role,ativo,status").eq("id",session.user.id).maybeSingle();
-    if(error || !profile || profile.ativo !== true || !["admin","fiscal"].includes(profile.role)){
+
+    let profileResult;
+    try{
+      profileResult = await supabaseClient
+        .from("profiles").select("nome,matricula,role,ativo,status").eq("id",session.user.id).maybeSingle();
+    }catch(error){
+      console.error("Falha temporária ao consultar perfil:", error);
       sessionStartedFor = null;
-      await supabaseClient.auth.signOut();
+      showLogin("Não foi possível validar seu acesso agora. Sua sessão foi mantida. Confira a conexão e toque em Entrar novamente.");
+      return;
+    }
+    const {data:profile,error} = profileResult || {};
+    if(error){
+      console.error("Erro ao consultar perfil:", error);
+      sessionStartedFor = null;
+      showLogin("Não foi possível validar seu acesso ao sistema (falha de conexão). Sua sessão foi mantida. Tente novamente.");
+      return;
+    }
+    if(!profile || profile.ativo !== true || !["admin","fiscal"].includes(profile.role)){
+      sessionStartedFor = null;
       const message = profile && profile.status === "pending"
         ? "Sua solicitação foi recebida e aguarda aprovação de um administrador."
         : profile && profile.status === "blocked"
           ? "Seu acesso está bloqueado. Entre em contato com um administrador."
           : "Seu usuário não possui um perfil ativo no sistema. Solicite à administração a liberação do acesso.";
+      const {error:signOutError} = await supabaseClient.auth.signOut({scope:"local"});
+      if(signOutError) console.warn("Não foi possível encerrar a sessão local:", signOutError);
       showLogin(message);
       return;
     }
@@ -2398,12 +2415,10 @@
     }
   });
 
-  (async () => {
-    showLogin();
-    const {data,error} = await supabaseClient.auth.getSession();
-    if(error){ showLogin("Não foi possível verificar sua sessão. Atualize a página e tente novamente."); return; }
-    if(data.session) await activateSession(data.session);
-  })();
+  // O cliente Supabase restaura a sessão automaticamente. A inicialização
+  // é tratada pelo evento INITIAL_SESSION abaixo para evitar duas leituras
+  // concorrentes da sessão (getSession + onAuthStateChange).
+  showLogin();
 })();
 </script>
 </body>
