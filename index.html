@@ -462,6 +462,9 @@
       <h2 id="listTitle">Lombadas cadastradas</h2>
       <div class="toolbar">
         <input class="search" id="q" type="search" placeholder="Buscar por ID, logradouro ou bairro" aria-label="Buscar">
+        <select id="fBairro" aria-label="Filtrar por bairro">
+          <option value="">Todos os bairros</option>
+        </select>
         <select id="fTipo" aria-label="Filtrar por tipo">
           <option value="">Todos os tipos</option>
           <option>Tipo A</option>
@@ -508,7 +511,7 @@
           Tire a foto para análise automática ou clique em Salvar. Os dados ficam guardados no dispositivo.
         </div>
       </div>
-      <p class="note">O PDF sempre inclui todos os registros e traz o link direto da foto no Google Drive. A identificação GPS utiliza os 463 pontos com ID e coordenadas do KML importado.</p>
+      <p class="note">O PDF respeita os filtros aplicados na lista, inclusive o bairro selecionado, e traz o link direto da foto no Google Drive.</p>
     </section>
   </div>
   </div>
@@ -755,7 +758,9 @@
     const q = $("q").value.trim().toLowerCase();
     const t = $("fTipo").value;
     const p = $("fProb").value;
+    const bairro = $("fBairro").value;
     return sorted(records).filter((r) => {
+      if(bairro && String(r.bairro||"").trim().toLocaleLowerCase("pt-BR") !== bairro) return false;
       if(t && r.tipo !== t) return false;
       if(p && !(isProb(r.vert) || isProb(r.hor))) return false;
       if(q && `${r.num} ${r.logradouro} ${r.bairro}`.toLowerCase().indexOf(q) < 0) return false;
@@ -764,6 +769,14 @@
   }
 
   function renderRows(){
+    const bairroSelect=$("fBairro");
+    const bairroAtual=bairroSelect.value;
+    const bairros=[...new Map(records.map(r=>String(r.bairro||"").trim()).filter(Boolean).map(b=>[b.toLocaleLowerCase("pt-BR"),b])).values()]
+      .sort((a,b)=>a.localeCompare(b,"pt-BR"));
+    bairroSelect.textContent="";
+    bairroSelect.appendChild(new Option("Todos os bairros",""));
+    bairros.forEach(b=>bairroSelect.appendChild(new Option(b,b.toLocaleLowerCase("pt-BR"))));
+    if([...bairroSelect.options].some(o=>o.value===bairroAtual))bairroSelect.value=bairroAtual;
     const tb = $("rows");
     tb.textContent = "";
     const list = filtered();
@@ -1147,7 +1160,7 @@
   });
   $("skipMeasuresBtn").addEventListener("click", fecharModalMedidas);
   $("measureModal").addEventListener("click", ev => {if(ev.target===$("measureModal")) fecharModalMedidas();});
-  ["q", "fTipo", "fProb"].forEach((id) => $(id).addEventListener("input", renderRows));
+  ["q", "fBairro", "fTipo", "fProb"].forEach((id) => $(id).addEventListener("input", renderRows));
 
   try{ $("resp").value = ""; }catch(e){}
 
@@ -1764,14 +1777,17 @@
     if(!records.length){ toast("Cadastre ao menos uma lombada antes de gerar o PDF."); return; }
     if(!window.jspdf || !window.jspdf.jsPDF){ toast("A biblioteca de PDF não carregou. Recarregue a página.", 6000); return; }
 
-    const list = sorted(records);
+    const list = filtered();
+    if(!list.length){toast("Não há vistorias correspondentes aos filtros selecionados.");return;}
+    const bairroSelecionado=$("fBairro").selectedOptions[0]?.textContent||"";
+    const tituloRelatorio=bairroSelecionado?"Relatório de Vistoria de Lombadas · "+bairroSelecionado:"Relatório de Vistoria de Lombadas";
     const doc = new window.jspdf.jsPDF({ orientation:"landscape", unit:"mm", format:"a4" });
     const W = doc.internal.pageSize.getWidth();
 
     doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(90, 104, 119);
     doc.text("SECRETARIA MUNICIPAL DE MOBILIDADE URBANA · CABO FRIO", 14, 12);
     doc.setFontSize(17); doc.setTextColor(23, 34, 48);
-    doc.text("Relatório de Vistoria de Lombadas", 14, 20);
+    doc.text(tituloRelatorio, 14, 20);
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 104, 119);
     const resp = $("resp").value.trim();
     doc.text(`Data de emissão: ${new Date().toLocaleDateString("pt-BR")}${resp ? `   ·   Responsável: ${resp}` : ""}`, 14, 26);
@@ -1844,7 +1860,8 @@
       }
     });
 
-    doc.save(`vistoria-lombadas-${stamp()}.pdf`);
+    const nomeBairro=bairroSelecionado?"-"+bairroSelecionado.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""):"";
+    doc.save(`vistoria-lombadas${nomeBairro}-${stamp()}.pdf`);
     toast("PDF gerado com sucesso!");
   }
 
